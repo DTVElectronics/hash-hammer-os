@@ -7,16 +7,16 @@ BBFILES ?= ""
 
 # ##OEROOT## is replaced by oe-init-build-env with the openembedded-core
 # directory. All sibling layers live one level up, under layers/.
+#
+# Minimal set: core-image-full-cmdline needs only oe-core; the Radxa Zero 3E
+# BSP (meta-rockchip) depends only on "core meta-arm". The meta-openembedded
+# sublayers and meta-virtualization aren't required and, on the wrynose/master
+# tracking branches, pulled in transiently-broken recipes (e.g. meta-python's
+# scapy), so they are intentionally excluded.
 BBLAYERS ?= " \
   ##OEROOT##/meta \
-  ##OEROOT##/../meta-openembedded/meta-oe \
-  ##OEROOT##/../meta-openembedded/meta-python \
-  ##OEROOT##/../meta-openembedded/meta-networking \
-  ##OEROOT##/../meta-openembedded/meta-multimedia \
-  ##OEROOT##/../meta-openembedded/meta-filesystems \
   ##OEROOT##/../meta-arm/meta-arm-toolchain \
   ##OEROOT##/../meta-arm/meta-arm \
-  ##OEROOT##/../meta-virtualization \
   ##OEROOT##/../meta-rockchip \
   ##OEROOT##/../meta-hash-hammer \
   "

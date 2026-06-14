@@ -7,4 +7,7 @@ cd "${ROOTDIR}"
 mkdir -p "${ROOTDIR}/build/hash-hammer"
 # shellcheck disable=SC1091
 source ./setup hash-hammer "${ROOTDIR}/build/hash-hammer" || exit 1
-exec bitbake core-image-full-cmdline
+# -k/--continue: keep building everything not dependent on a failed task, so a
+# single recipe failure surfaces all remaining issues in one pass (useful while
+# porting). Pass extra bitbake args via $@.
+exec bitbake -k core-image-full-cmdline "$@"

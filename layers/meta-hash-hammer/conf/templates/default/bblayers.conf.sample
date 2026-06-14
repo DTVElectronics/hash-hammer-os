@@ -15,6 +15,7 @@ BBFILES ?= ""
 # scapy), so they are intentionally excluded.
 BBLAYERS ?= " \
   ##OEROOT##/meta \
+  ##OEROOT##/../meta-openembedded/meta-oe \
   ##OEROOT##/../meta-arm/meta-arm-toolchain \
   ##OEROOT##/../meta-arm/meta-arm \
   ##OEROOT##/../meta-rockchip \

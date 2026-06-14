@@ -51,3 +51,5 @@ do_install() {
 
 FILES:${PN} = "/opt/hash-hammer/bin"
 INSANE_SKIP:${PN} += "already-stripped"
+# Embedded CPython (processing engine) needs the python runtime at runtime.
+RDEPENDS:${PN} += "python3-core"

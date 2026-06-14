@@ -1,0 +1,46 @@
+{
+  "chains": {
+    "1": {
+      "asic_frequency_mhz": 625.0,
+      "gpio": {
+        "busy": {
+          "chip": "/dev/gpiochip3",
+          "pin": 1,
+          "active_low": false
+        },
+        "reset": {
+          "chip": "/dev/gpiochip3",
+          "pin": 3,
+          "active_low": false
+        },
+        "sr_data": {
+          "chip": "/dev/gpiochip3",
+          "pin": 12,
+          "active_low": false
+        },
+        "sr_clk": {
+          "chip": "/dev/gpiochip3",
+          "pin": 11,
+          "active_low": false
+        },
+        "select": {
+          "chip": "/dev/gpiochip3",
+          "pin": 19,
+          "active_low": false
+        },
+        "vls_oe": {
+          "chip": "/dev/gpiochip3",
+          "pin": 5,
+          "active_low": false
+        }
+      },
+      "i2c_path": "/dev/i2c-4",
+      "serial": {
+        "port": "/dev/ttyS4",
+        "initial_baudrate": 115200,
+        "final_baudrate": 115200,
+        "timeout_ms": 50
+      }
+    }
+  }
+}

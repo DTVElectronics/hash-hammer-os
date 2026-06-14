@@ -1,0 +1,19 @@
+{
+  "miner_uuid": "",
+  "miner_name": "",
+  "current_database": "default",
+  "databases": {
+    "default": {
+      "url": "http://localhost:8181",
+      "db_name": "hash-hammer",
+      "token_file_path": "/etc/hash-hammer/hh-admin-token.json"
+    },
+    "backup": {
+      "url": "http://localhost:8181",
+      "db_name": "hash-hammer",
+      "token_file_path": "/etc/hash-hammer/hh-admin-token.json"
+    }
+  },
+  "pools_config_path": "/etc/hash-hammer/pools.json",
+  "chains_config_path": "/etc/hash-hammer/chains.json"
+}

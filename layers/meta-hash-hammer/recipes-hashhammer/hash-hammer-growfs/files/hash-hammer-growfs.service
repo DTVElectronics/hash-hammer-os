@@ -1,0 +1,15 @@
+[Unit]
+Description=Grow rootfs to fill the storage device (first boot)
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=hash-hammer.target influxdb3-core.service hash-hammer.service local-fs.target
+ConditionPathExists=!/var/lib/hash-hammer/.rootfs-grown
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/hh-growroot
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/hash-hammer && touch /var/lib/hash-hammer/.rootfs-grown'
+
+[Install]
+WantedBy=multi-user.target

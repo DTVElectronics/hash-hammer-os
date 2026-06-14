@@ -31,3 +31,7 @@ LICENSE_FLAGS_ACCEPTED += "commercial"
 
 # Reclaim disk during the build; comment out to keep work dirs for debugging.
 INHERIT += "rm_work"
+
+# The hash-hammer service set is systemd units, so use systemd as the init
+# manager for the image.
+INIT_MANAGER = "systemd"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Hash Hammer Framebuffer Display
+After=systemd-modules-load.service
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=simple
+User=root
+Group=video
+SupplementaryGroups=render input
+Environment=SLINT_BACKEND=linuxkms
+Environment=SLINT_FULLSCREEN=1
+Environment=HASH_HAMMER_REFRESH_MS=500
+ExecStartPre=+/bin/sh -c 'chmod 0666 /dev/dri/card* /dev/dri/renderD* 2>/dev/null || true'
+ExecStart=/opt/hash-hammer/bin/hash-hammer-display
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

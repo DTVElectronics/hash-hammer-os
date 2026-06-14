@@ -1,0 +1,3 @@
+# Allow hash-hammer-display service to access DRM devices without logind seat ACLs
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", MODE="0660", GROUP="video"
+SUBSYSTEM=="drm", KERNEL=="renderD[0-9]*", MODE="0660", GROUP="render"

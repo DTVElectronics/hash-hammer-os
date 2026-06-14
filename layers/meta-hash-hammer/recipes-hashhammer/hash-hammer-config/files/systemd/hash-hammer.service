@@ -1,0 +1,17 @@
+[Unit]
+Description=Hash Hammer Mining Controller
+After=influxdb3-core.service
+Wants=influxdb3-core.service
+
+[Service]
+Type=simple
+User=root
+Environment=HH_CONFIG_PATH=/etc/hash-hammer/hh_config.json
+Environment=RUST_LOG=debug
+ExecStart=/opt/hash-hammer/bin/hash-hammer
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

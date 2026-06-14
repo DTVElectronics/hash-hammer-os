@@ -1,0 +1,10 @@
+[Unit]
+Description=Trigger Hash Hammer rollback watchdog for %i
+
+[Timer]
+OnActiveSec=5s
+RemainAfterElapse=no
+Unit=hash-hammer-rollback@%i.service
+
+[Install]
+WantedBy=timers.target

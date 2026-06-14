@@ -1,0 +1,22 @@
+#!/bin/sh
+# Grow the root partition to fill the whole storage device, then online-resize
+# the ext4 filesystem. Runs once on first boot (see hash-hammer-growfs.service),
+# so the same .wic uses the entire 16 GB / 64 GB / any-size SD card.
+set -e
+
+dev=$(findmnt -no SOURCE /)                       # e.g. /dev/mmcblk0p9
+base=$(basename "$dev")                           # mmcblk0p9
+disk="/dev/$(lsblk -no PKNAME "$dev")"            # /dev/mmcblk0
+partnum=$(cat "/sys/class/block/${base}/partition" 2>/dev/null || echo "${dev##*[!0-9]}")
+
+echo "hh-growroot: root=${dev} disk=${disk} part=${partnum}"
+
+# Relocate the GPT backup header to the true end of the (now larger) disk.
+sgdisk -e "$disk" || true
+# Grow the root partition to the end of the disk.
+parted -s "$disk" resizepart "$partnum" 100% || true
+partprobe "$disk" 2>/dev/null || true
+# Online-grow the mounted ext4 root filesystem.
+resize2fs "$dev"
+
+echo "hh-growroot: done"

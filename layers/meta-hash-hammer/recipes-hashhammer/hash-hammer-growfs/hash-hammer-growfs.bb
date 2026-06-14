@@ -1,0 +1,24 @@
+SUMMARY = "Grow rootfs to fill the SD card on first boot"
+DESCRIPTION = "One-shot systemd service that expands the root partition to the \
+full size of the storage device and online-resizes the ext4 filesystem, so a \
+single .wic uses the whole card (16 GB, 64 GB, etc.) for logs and InfluxDB data."
+LICENSE = "CLOSED"
+
+SRC_URI = "file://hh-growroot file://hash-hammer-growfs.service"
+S = "${UNPACKDIR}"
+
+inherit systemd
+
+SYSTEMD_SERVICE:${PN} = "hash-hammer-growfs.service"
+SYSTEMD_AUTO_ENABLE = "enable"
+
+# Tools the grow script uses at runtime.
+RDEPENDS:${PN} = "gptfdisk parted e2fsprogs-resize2fs util-linux-findmnt \
+    util-linux-lsblk util-linux-partx"
+
+do_install() {
+    install -d ${D}${sbindir}
+    install -m 0755 ${S}/hh-growroot ${D}${sbindir}/hh-growroot
+    install -d ${D}${systemd_system_unitdir}
+    install -m 0644 ${S}/hash-hammer-growfs.service ${D}${systemd_system_unitdir}/
+}

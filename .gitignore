@@ -11,3 +11,7 @@
 
 # Logs
 *.log
+
+# Rust source prep + vendored deps (regenerable; large)
+/src/
+layers/meta-hash-hammer/recipes-hashhammer/**/files/*.tar.zst

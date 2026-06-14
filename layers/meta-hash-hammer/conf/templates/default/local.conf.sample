@@ -1,0 +1,33 @@
+# hash-hammer-os local.conf — generated from the meta-hash-hammer template.
+#
+# The setup script rewrites the MACHINE line below for the selected target.
+
+MACHINE ??= "hash-hammer"
+
+# Where to place downloads and shared state. Kept outside the per-machine
+# build dir so multiple builds share them.
+DL_DIR ?= "${TOPDIR}/../../downloads"
+SSTATE_DIR ?= "${TOPDIR}/../../sstate-cache"
+
+DISTRO ?= "nodistro"
+PACKAGE_CLASSES ?= "package_ipk"
+
+# Build host package manager / sanity
+PATCHRESOLVE = "noop"
+BB_DISKMON_DIRS ??= "\
+    STOPTASKS,${TMPDIR},1G,100K \
+    STOPTASKS,${DL_DIR},1G,100K \
+    STOPTASKS,${SSTATE_DIR},1G,100K \
+    STOPTASKS,/tmp,100M,100K \
+    HALT,${TMPDIR},100M,1K \
+    HALT,${DL_DIR},100M,1K \
+    HALT,${SSTATE_DIR},100M,1K \
+    HALT,/tmp,10M,1K"
+
+CONF_VERSION = "2"
+
+# Accept the commercial/firmware license flags Rockchip BSP firmware needs.
+LICENSE_FLAGS_ACCEPTED += "commercial"
+
+# Reclaim disk during the build; comment out to keep work dirs for debugging.
+INHERIT += "rm_work"

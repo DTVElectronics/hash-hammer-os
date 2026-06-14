@@ -1,0 +1,100 @@
+#!/bin/sh
+#
+# hash-hammer-os build setup, modelled on the OpenBMC `setup` script.
+#
+# Usage:
+#   source ./setup <machine> [build_dir]   # init env for <machine>
+#   source ./setup machines                # list available machines
+#
+# When [build_dir] is omitted it defaults to build/<machine>.
+#
+# This script must be *sourced* from bash or zsh (not fish) so that the
+# OpenEmbedded build environment lands in your current shell.
+
+# --- locate this script even when sourced -----------------------------------
+if [ -n "${BASH_SOURCE:-}" ]; then
+    this_script="${BASH_SOURCE[0]}"
+elif [ -n "${ZSH_NAME:-}" ]; then
+    this_script="${(%):-%x}"
+else
+    this_script="$0"
+fi
+ROOTDIR="$(cd "$(dirname "$this_script")" && pwd)"
+LAYERS_DIR="${ROOTDIR}/layers"
+OECORE="${LAYERS_DIR}/openembedded-core"
+TEMPLATECONF_DIR="${LAYERS_DIR}/meta-hash-hammer/conf/templates/default"
+
+# --- discover machines from every meta-* layer -------------------------------
+find_machines() {
+    if command -v find >/dev/null 2>&1; then
+        find "${LAYERS_DIR}"/meta-* -path "*/conf/machine/*.conf" 2>/dev/null \
+            | sed -e 's|.*/conf/machine/||' -e 's|\.conf$||' \
+            | sort -u
+    else
+        ls "${LAYERS_DIR}"/meta-*/conf/machine/*.conf 2>/dev/null \
+            | sed -e 's|.*/conf/machine/||' -e 's|\.conf$||' \
+            | sort -u
+    fi
+}
+
+print_machines() {
+    echo "Available machines:"
+    find_machines | sed 's/^/    /'
+}
+
+# --- argument handling -------------------------------------------------------
+target="$1"
+
+if [ -z "${target}" ]; then
+    echo "Target machine must be specified. Use one of:"
+    print_machines
+    echo
+    echo "Usage: source ./setup <machine> [build_dir]"
+    return 1 2>/dev/null || exit 1
+fi
+
+if [ "${target}" = "machines" ]; then
+    print_machines
+    return 0 2>/dev/null || exit 0
+fi
+
+if ! find_machines | grep -qx "${target}"; then
+    echo "ERROR: '${target}' is not a known machine."
+    print_machines
+    return 1 2>/dev/null || exit 1
+fi
+
+build_dir="$2"
+if [ -z "${build_dir}" ]; then
+    build_dir="${ROOTDIR}/build/${target}"
+fi
+
+if [ ! -e "${OECORE}/oe-init-build-env" ]; then
+    echo "ERROR: ${OECORE}/oe-init-build-env not found."
+    echo "       Run layers/clone-all.sh first to fetch the layers."
+    return 1 2>/dev/null || exit 1
+fi
+
+# bitbake is cloned separately; oe-init-build-env expects it at
+# openembedded-core/bitbake. Provide it via a symlink if missing.
+if [ ! -e "${OECORE}/bitbake" ] && [ -d "${LAYERS_DIR}/bitbake" ]; then
+    ln -s ../bitbake "${OECORE}/bitbake"
+fi
+
+# --- init the OE build environment from our template -------------------------
+echo "Initialising build for MACHINE=${target} in ${build_dir}"
+TEMPLATECONF="${TEMPLATECONF_DIR}" . "${OECORE}/oe-init-build-env" "${build_dir}" || {
+    echo "ERROR: oe-init-build-env failed."
+    return 1 2>/dev/null || exit 1
+}
+
+# --- pin MACHINE in the generated local.conf ---------------------------------
+conf="${build_dir}/conf/local.conf"
+if [ -f "${conf}" ]; then
+    sed -i "s/^\(MACHINE\s*[?:]*\s*=\s*\).*$/\1\"${target}\"/" "${conf}"
+    echo "Set MACHINE = \"${target}\" in ${conf}"
+fi
+
+echo
+echo "Ready. Build the image with:"
+echo "    bitbake core-image-full-cmdline"

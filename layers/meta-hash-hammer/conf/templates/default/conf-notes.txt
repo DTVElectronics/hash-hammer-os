@@ -1,0 +1,7 @@
+### hash-hammer-os build environment ###
+
+Common build targets for this configuration:
+
+    bitbake core-image-full-cmdline
+
+The default MACHINE is hash-hammer (Radxa Zero 3E / RK3568).

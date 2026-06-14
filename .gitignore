@@ -1,0 +1,13 @@
+# Upstream layers are fetched by layers/clone-all.sh — not tracked here.
+# Only our custom layer and the clone script live in git.
+/layers/*
+!/layers/meta-hash-hammer/
+!/layers/clone-all.sh
+
+# Build outputs and caches
+/build/
+/downloads/
+/sstate-cache/
+
+# Logs
+*.log

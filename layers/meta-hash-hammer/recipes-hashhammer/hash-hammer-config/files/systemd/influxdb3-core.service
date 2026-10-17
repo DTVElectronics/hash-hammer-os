@@ -11,7 +11,7 @@ Environment=LD_LIBRARY_PATH=/opt/hash-hammer/python/lib
 ExecStartPre=/bin/bash -c 'find /var/lib/hash-hammer/influxdb -type f -empty -print -delete 2>/dev/null; true'
 ExecStart=/opt/hash-hammer/bin/influxdb3 serve \
     --node-id=node0 \
-    --http-bind=0.0.0.0:8181 \
+    --http-bind=127.0.0.1:8181 \
     --query-file-limit=10000 \
     --object-store=file \
     --data-dir=/var/lib/hash-hammer/influxdb \

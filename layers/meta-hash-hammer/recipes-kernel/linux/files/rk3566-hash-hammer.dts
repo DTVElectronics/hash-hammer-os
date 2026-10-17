@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Hash Hammer miner on a Radxa ZERO 3E (RK3566), for the mainline /
+ * linux-next kernel.
+ *
+ * Replaces what stage2.sh does on the Radxa BSP image with overlays
+ * (rk3568-uart4-m1.dtbo + rk3568-i2c4-m0.dtbo + hh-display.dtbo, from
+ * hash-hammer/hash-hammer-display/hh-display.dts) by building one board DTB:
+ *
+ *   uart4, m1 pins (header 16/18, GPIO3_B1/B2) -> /dev/ttyS4   hashboard chain
+ *   i2c4,  m0 pins (header 27/28, GPIO4_B2/B3) -> /dev/i2c-4   hashboard I2C
+ *   spi3,  m1 pins + ST7789V panel (fbtft)     -> /dev/fb0     front panel
+ *
+ * The /dev names come from the serial4 / i2c4 aliases in rk356x-base.dtsi;
+ * configs/chains.json expects exactly these paths.
+ *
+ * NEEDS HARDWARE VALIDATION (written without a board):
+ *  - chains.json drives the chain control lines through /dev/gpiochip3 pins
+ *    1/3/5/11/12/19 (GPIO3_A1/A3/A5/B3/B4/C3). On mainline the gpiochip
+ *    number is the registration order of the gpio0..gpio4 banks; it is
+ *    expected to still be gpiochip3 == GPIO3, but check with `gpiodetect`
+ *    (a PMIC gpiochip registering early would shift the numbering).
+ *  - The panel node mirrors the overlay running on the fleet, including the
+ *    quirk that reset-gpios (GPIO4_C5) is also SPI3 MISO in spi3m1_pins and
+ *    cs-gpio (GPIO4_C6) is also the SPI3 CS0 function: the Rockchip GPIO
+ *    driver re-muxes a pin to GPIO when it is requested, which is what makes
+ *    this work on the BSP kernel. Confirm /dev/fb0 appears, the image is
+ *    the right way up (rotate=180 here AND SLINT_KMS_ROTATION=180 in the
+ *    display unit, as on the fleet) and that rockchipdrm's fbdev emulation
+ *    (HDMI) does not take fb0 first.
+ *  - uart4 keeps the DMA channels from rk356x-base.dtsi; the BSP overlay may
+ *    differ. If the chain link misbehaves, try /delete-property/ dmas.
+ */
+
+#include "rk3566-radxa-zero-3e.dts"
+
+/ {
+	model = "Hash Hammer (Radxa ZERO 3E)";
+};
+
+/* Hashboard chain UART: 115200 baud, see configs/chains.json. */
+&uart4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart4m1_xfer>;
+	status = "okay";
+};
+
+/* Hashboard I2C (EEPROM, power controller, temperature sensors). */
+&i2c4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4m0_xfer>;
+	status = "okay";
+};
+
+/* Front panel: 240x320 ST7789V on SPI3 (m1 pins), driven by fbtft. */
+&spi3 {
+	pinctrl-names = "default", "high_speed";
+	pinctrl-0 = <&spi3m1_cs0 &spi3m1_pins>;
+	pinctrl-1 = <&spi3m1_cs0 &spi3m1_pins_hs>;
+	status = "okay";
+
+	display@0 {
+		compatible = "sitronix,st7789v";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+		rotate = <180>;
+		fps = <60>;
+		buswidth = <8>;
+		regwidth = <8>;
+		width = <240>;
+		height = <320>;
+		cs-gpio = <&gpio4 RK_PC6 GPIO_ACTIVE_HIGH>;
+		dc-gpios = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio4 RK_PC5 GPIO_ACTIVE_LOW>;
+		debug = <0>;
+	};
+};

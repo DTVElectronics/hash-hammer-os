@@ -14,6 +14,7 @@ IMAGE_INSTALL:append = " \
     hash-hammer-ui \
     influxdb3 \
     hash-hammer-config \
+    hash-hammer-os-conf \
     hash-hammer-growfs \
 "
 

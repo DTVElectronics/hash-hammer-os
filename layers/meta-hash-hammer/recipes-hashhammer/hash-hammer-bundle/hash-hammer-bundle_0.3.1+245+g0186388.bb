@@ -18,10 +18,10 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 #     ${DL_DIR}/hash-hammer-bundle/
 # i.e. <repo>/downloads/hash-hammer-bundle/ with this repo's local.conf.
 # To move to a new release: copy the new tarball there, then update
-# HH_BUNDLE_VERSION, HH_BUNDLE_SHA256 and PV below.
-HH_BUNDLE_VERSION = "0.3.1-223-g297cddc"
-HH_BUNDLE_SHA256 = "f9bb7fbfdbbd509d114a0d4547c9a7305b3d28b501d249486d74612879aae1bf"
-PV = "0.3.1+223+g297cddc"
+# HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
+# hash-hammer-bundle_<describe with - replaced by +>.bb (that sets PV).
+HH_BUNDLE_VERSION = "0.3.1-245-g0186388"
+HH_BUNDLE_SHA256 = "2d258e5382576a2d18726248b94f14b10e5c73d0dea193a414d026e0055d7dd4"
 
 HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
 HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"

@@ -1,0 +1,2 @@
+# Hash Hammer OS admin user (SSH key-only; it has no password).
+hhadmin ALL=(ALL:ALL) NOPASSWD: ALL

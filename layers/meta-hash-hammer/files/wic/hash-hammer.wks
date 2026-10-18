@@ -1,0 +1,38 @@
+# Hash Hammer SD card layout: meta-rockchip's rockchip.wks (loader
+# partitions unchanged) plus a small FAT "HHSETUP" partition before rootfsA.
+#
+# HHSETUP is the owner's provisioning drop box: it shows up as a normal USB
+# drive on Windows/macOS/Linux when the card is in a PC. Before booting, copy
+# your SSH public key there as `authorized_keys` (or `ssh/authorized_keys`);
+# hash-hammer-ssh-keys.service installs it for the `hhadmin` user on boot and
+# then deletes it from HHSETUP. Nothing mounts HHSETUP permanently.
+#
+# rootfsA stays the LAST partition so hh-growroot can grow it to the card
+# (it finds its partition number at runtime; it is now 10, was 9). U-Boot
+# finds /boot/extlinux/extlinux.conf on rootfsA (the --active one).
+#
+#   Partition   Start Sector    Number of Sectors
+#   loader1     64              7104        (idbloader / U-Boot SPL)
+#   v_storage   7168            512
+#   reserved    7680            384
+#   reserved1   8064            64
+#   uboot_env   8128            64
+#   reserved2   8192            8192
+#   loader2     16384           8192        (U-Boot proper)
+#   atf         24576           8192
+#   hhsetup     32768           32768       (16 MiB FAT, label HHSETUP)
+#   rootfsA     65536           -
+
+part loader1   --offset 64s    --fixed-size 3552K --fstype=none --part-name loader1   --source rawcopy --sourceparams="file=${SPL_BINARY}"
+part v_storage --offset 7168s  --fixed-size 256K  --fstype=none --part-name v_storage
+part reserved  --offset 7680s  --fixed-size 192K  --fstype=none --part-name reserved
+part reserved1 --offset 8064s  --fixed-size 32K   --fstype=none --part-name reserved1
+part uboot_env --offset 8128s  --fixed-size 32K   --fstype=none --part-name uboot_env ${RK_UBOOT_ENV}
+part reserved2 --offset 8192s  --fixed-size 4096K --fstype=none --part-name reserved2
+part loader2   --offset 16384s --fixed-size 4096K --fstype=none --part-name loader2   --source rawcopy --sourceparams="file=u-boot.${UBOOT_SUFFIX}"
+part atf       --offset 24576s --fixed-size 4096K --fstype=none --part-name atf
+# Microsoft basic data type so Windows/macOS mount it.
+part hhsetup   --offset 32768s --fixed-size 16M   --fstype=vfat --label HHSETUP --part-name hhsetup --part-type EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+part /         --label rootfsA --active           --fstype=ext4 --part-name rootfsA   --source rootfs  --part-type ${ROOT_DPS}
+
+bootloader --ptable gpt

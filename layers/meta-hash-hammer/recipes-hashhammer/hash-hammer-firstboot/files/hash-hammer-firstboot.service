@@ -1,0 +1,20 @@
+[Unit]
+Description=Hash Hammer first-boot provisioning (InfluxDB token, miner identity, hostname)
+DefaultDependencies=no
+After=local-fs.target systemd-machine-id-commit.service hash-hammer-growfs.service
+# Before the network so the first DHCP lease / mDNS use the per-device
+# hostname; before every consumer of the token and hh_config.json.
+Before=network-pre.target influxdb3-core.service hash-hammer.service
+Before=hash-hammer-ui.service hash-hammer-display.service
+Before=hash-hammer-influx-retention.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+ConditionPathExists=!/var/lib/hash-hammer/.firstboot-done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/hash-hammer/hh-firstboot
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+#!/bin/sh
+# Hash Hammer first-boot provisioning (hash-hammer-firstboot.service).
+#
+# Runs once, before influxdb3-core / hash-hammer / the UI / the display and
+# before network-pre.target:
+#   1. mint a per-device InfluxDB admin token (apiv3_..., mode 0600)
+#   2. stamp miner_uuid (derived from /etc/machine-id) if empty
+#   3. stamp miner_name hh-<6 hex> if unset / a factory placeholder
+#   4. set the hostname to hh-<6 hex> if it is still the image default
+# The stamp file is written only when every step succeeded, so a failed step
+# is retried on the next boot. Each step is idempotent.
+set -u
+
+. /usr/libexec/hash-hammer/hh-provision.sh
+
+rc=0
+echo "hash-hammer first boot provisioning"
+mkdir -p "$HH_STATE_DIR"
+ensure_admin_token "$HH_TOKEN_FILE" || rc=1
+stamp_miner_uuid "$HH_CONFIG" || rc=1
+stamp_miner_name "$HH_CONFIG" || rc=1
+stamp_hostname || rc=1
+
+if [ "$rc" = 0 ]; then
+    touch "$HH_STATE_DIR/.firstboot-done"
+    sync
+    echo "hash-hammer first boot provisioning done"
+else
+    echo "hash-hammer first boot provisioning incomplete, will retry next boot" >&2
+fi
+exit "$rc"

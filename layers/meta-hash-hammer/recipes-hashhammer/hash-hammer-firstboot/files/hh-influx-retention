@@ -1,0 +1,24 @@
+#!/bin/sh
+# Apply the telemetry retention (default 30d, HH_DB_RETENTION) to the
+# daemon's InfluxDB database once influxdb3-core is answering, as stage2.sh
+# does on the Radxa BSP install. Run by hash-hammer-influx-retention.service;
+# exits non-zero (the unit retries) until it succeeds, then writes a stamp so
+# it never runs again.
+set -u
+
+. /usr/libexec/hash-hammer/hh-provision.sh
+
+HH_DB_RETENTION="${HH_DB_RETENTION:-30d}"
+
+INFLUX_TOKEN=$(token_value "$HH_TOKEN_FILE")
+if [ -z "$INFLUX_TOKEN" ]; then
+    echo "no InfluxDB admin token in $HH_TOKEN_FILE yet" >&2
+    exit 1
+fi
+if ! influx_wait_ready 120; then
+    echo "InfluxDB did not answer an authenticated request within 120 s" >&2
+    exit 1
+fi
+influx_apply_retention "$(config_db_name "$HH_CONFIG")" "$HH_DB_RETENTION" || exit 1
+mkdir -p "$HH_STATE_DIR"
+touch "$HH_STATE_DIR/.influx-retention-applied"

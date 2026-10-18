@@ -1,0 +1,17 @@
+[Unit]
+Description=Hash Hammer: apply InfluxDB telemetry retention (once)
+After=influxdb3-core.service hash-hammer-firstboot.service
+Wants=influxdb3-core.service
+ConditionPathExists=!/var/lib/hash-hammer/.influx-retention-applied
+# Keep retrying (every RestartSec) until InfluxDB accepts the change.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hash-hammer/hh-influx-retention
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

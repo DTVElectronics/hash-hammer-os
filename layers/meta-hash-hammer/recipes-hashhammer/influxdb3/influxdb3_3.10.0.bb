@@ -18,6 +18,17 @@ SRCREV = "b31dae116cca4a5363a87734b9ee13c2911b5208"
 # Non-vendored: cargo fetches crates.io + git deps online during do_compile.
 CARGO_DISABLE_BITBAKE_VENDORING = "1"
 do_compile[network] = "1"
+# Fetch git dependencies with the git CLI instead of cargo's built-in libgit2:
+# in the 2026-10-18 build libgit2 failed twice on datafusion's parquet-testing
+# submodule ("Could not resolve host: github.com" right after a successful
+# fetch from the same host), while host git fetched the same rev fine.
+export CARGO_NET_GIT_FETCH_WITH_CLI = "true"
+export CARGO_NET_RETRY = "10"
+# The third attempt then died on one crates.io sparse-index request timing
+# out at cargo's 30 s default with 0 bytes; be patient and avoid HTTP/2
+# multiplexing (hundreds of streams on one connection).
+export CARGO_HTTP_TIMEOUT = "300"
+export CARGO_HTTP_MULTIPLEXING = "false"
 CARGO_BUILD_FLAGS = "-v --target ${RUST_HOST_SYS} ${BUILD_MODE} \
     --manifest-path=${CARGO_MANIFEST_PATH} -p influxdb3"
 

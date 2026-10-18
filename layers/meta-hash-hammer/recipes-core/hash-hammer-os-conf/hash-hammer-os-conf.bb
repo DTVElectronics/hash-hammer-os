@@ -12,6 +12,7 @@ SRC_URI = " \
     file://resolved.conf \
     file://10-hash-hammer-end1.link \
     file://time-wait-sync-timeout.conf \
+    file://10-hash-hammer-os.preset \
 "
 S = "${UNPACKDIR}"
 
@@ -26,6 +27,10 @@ do_install() {
     install -d ${D}${sysconfdir}/systemd/system
     ln -sf /dev/null ${D}${sysconfdir}/systemd/system/getty@tty1.service
     ln -sf /dev/null ${D}${sysconfdir}/systemd/system/autovt@tty1.service
+    # ...and keep the image's offline preset-all from trying to enable the
+    # masked getty@tty1 (it fails the rootfs otherwise).
+    install -D -m 0644 ${S}/10-hash-hammer-os.preset \
+        ${D}${systemd_unitdir}/system-preset/10-hash-hammer-os.preset
 
     install -D -m 0644 ${S}/system-watchdog.conf \
         ${D}${systemd_unitdir}/system.conf.d/10-hash-hammer-os.conf
@@ -42,6 +47,7 @@ do_install() {
 FILES:${PN} = " \
     ${sysconfdir}/systemd/system \
     ${systemd_unitdir}/system.conf.d \
+    ${systemd_unitdir}/system-preset \
     ${systemd_unitdir}/journald.conf.d \
     ${systemd_unitdir}/resolved.conf.d \
     ${systemd_unitdir}/network \

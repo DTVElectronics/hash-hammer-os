@@ -1,0 +1,9 @@
+# Hash Hammer OS presets (read before systemd's 90-systemd.preset; the
+# first matching line wins).
+#
+# tty1 is the front panel's VT: never enable the text getty there. systemd's
+# preset enables getty@.service (DefaultInstance=tty1), and the image's
+# offline `systemctl preset-all` fails with "Unit getty@tty1.service is
+# masked" when it tries to enable the masked instance. Serial consoles use
+# serial-getty@.service and are not affected.
+disable getty@.service

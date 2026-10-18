@@ -38,3 +38,23 @@ IMAGE_INSTALL:append = " kernel-modules"
 # daemon's TLS pool connections need a CA bundle. tzdata: zoneinfo for log and
 # chart timestamps (the June image had none).
 IMAGE_INSTALL:append = " ca-certificates tzdata"
+
+# SSH: key-only, admin user hhadmin, keys from the HHSETUP partition
+# (owner decision 2026-10-18, see recipes-core/hash-hammer-ssh).
+IMAGE_INSTALL:append = " hash-hammer-ssh"
+
+# Services core-image-full-cmdline brings but a miner does not use (review
+# 14: open ports 2049/111, at and cron daemons). Their packages enable them
+# with an explicit `systemctl enable` in their postinsts, so disable them
+# after all postinsts and the preset-all of systemd_handle_machine_id ran.
+# hash-hammer-os-conf's 10-hash-hammer-os.preset also says "disable" for
+# them, so a later `systemctl preset-all` does not bring them back.
+# cron is unused: logrotate runs from logrotate.timer, nothing installs
+# cron jobs. The packages stay installed (packagegroup-core-full-cmdline
+# requires them); trimming the base is part of the minimal-image work.
+HH_DISABLED_UNITS = "nfs-server.service nfs-client.target rpcbind.service \
+    rpcbind.socket atd.service crond.service"
+ROOTFS_POSTPROCESS_COMMAND:append = " hh_disable_units"
+hh_disable_units() {
+    systemctl --root="${IMAGE_ROOTFS}" disable ${HH_DISABLED_UNITS}
+}

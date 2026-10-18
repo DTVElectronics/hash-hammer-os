@@ -7,3 +7,12 @@
 # masked" when it tries to enable the masked instance. Serial consoles use
 # serial-getty@.service and are not affected.
 disable getty@.service
+
+# Not needed on a miner (also disabled at image time, see
+# hash-hammer-image.bb HH_DISABLED_UNITS).
+disable nfs-server.service
+disable nfs-client.target
+disable rpcbind.service
+disable rpcbind.socket
+disable atd.service
+disable crond.service

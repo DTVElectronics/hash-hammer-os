@@ -1,6 +1,8 @@
 SUMMARY = "Hash Hammer miner OS image (Radxa Zero 3E)"
 DESCRIPTION = "core-image-full-cmdline plus the hash-hammer mining stack: the \
-native daemons, the Dioxus web UI, influxdb3, and their systemd service set."
+signed prebuilt release bundle (miner daemon, front-panel display, web UI, \
+rollback watchdog, units, configs), influxdb3, first-boot provisioning and \
+the OS policy."
 
 # Start from the full cmdline image and add the hash-hammer stack.
 require recipes-extended/images/core-image-full-cmdline.bb
@@ -9,9 +11,11 @@ require recipes-extended/images/core-image-full-cmdline.bb
 # owned by hash-hammer-display. Keep the panel for the display service only.
 IMAGE_FEATURES:remove = "splash"
 
+# hash-hammer-bundle installs the signed aarch64 release bundle as-is; no
+# Rust is compiled for the hash-hammer apps (the old from-source
+# hash-hammer-daemons / hash-hammer-ui recipes are gone, see git history).
 IMAGE_INSTALL:append = " \
-    hash-hammer-daemons \
-    hash-hammer-ui \
+    hash-hammer-bundle \
     influxdb3 \
     hash-hammer-config \
     hash-hammer-firstboot \

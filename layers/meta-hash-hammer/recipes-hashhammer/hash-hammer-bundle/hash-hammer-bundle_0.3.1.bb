@@ -1,0 +1,163 @@
+SUMMARY = "Hash Hammer firmware (prebuilt, signed aarch64 release bundle)"
+DESCRIPTION = "Installs a signed Hash Hammer release bundle as stage2.sh does: \
+the hash-hammer miner daemon, hash-hammer-display (front panel), \
+hash-hammer-ui (web UI + its public/ assets), hash-hammer-rollback, the \
+ExecStopPost power-off guard, the systemd units, the DRM udev rule and the \
+default configs. The binaries are installed byte-for-byte as signed; nothing \
+is compiled here."
+HOMEPAGE = "https://github.com/DanielWarloch/hash-hammer"
+LICENSE = "GPL-3.0-only"
+# The bundle's own LICENSE file (a reflowed GPL-3.0 text, hence not the
+# common-licenses md5).
+LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
+
+# --- Which bundle -----------------------------------------------------------
+# The bundle is produced and signed by the main repo's release tooling
+# (dist/hash-hammer-bundle-<describe>-aarch64-unknown-linux-gnu.tar.gz). It is
+# ~27 MB, so it is NOT committed to git: put it (and its .sha256 sidecar) in
+#     ${DL_DIR}/hash-hammer-bundle/
+# i.e. <repo>/downloads/hash-hammer-bundle/ with this repo's local.conf.
+# To move to a new release: copy the new tarball there, then update
+# HH_BUNDLE_VERSION, HH_BUNDLE_SHA256 and PV below.
+HH_BUNDLE_VERSION = "0.3.1-223-g297cddc"
+HH_BUNDLE_SHA256 = "f9bb7fbfdbbd509d114a0d4547c9a7305b3d28b501d249486d74612879aae1bf"
+PV = "0.3.1+223+g297cddc"
+
+HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
+HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"
+FILESEXTRAPATHS:prepend = "${HH_BUNDLE_DIR}:"
+
+# vendor-release.pub: the release signing key (raw ed25519, base64), copied
+# from the main repo's keys/vendor-release.pub.
+SRC_URI = "file://${HH_BUNDLE_NAME}.tar.gz file://vendor-release.pub"
+S = "${UNPACKDIR}/${HH_BUNDLE_NAME}"
+
+COMPATIBLE_HOST = "aarch64.*-linux"
+
+# openssl-native: ed25519 signature check of manifest.json.
+DEPENDS = "openssl-native"
+# The binaries' NEEDED libs (readelf -d): libc/libm/ld-linux, libgcc_s
+# (all four); libudev, libinput, libxkbcommon (hash-hammer-display). They need
+# GLIBC_2.34+. DEPENDS makes their shlibs data visible to do_package, which
+# then adds the runtime dependencies itself; the RDEPENDS spell them out.
+DEPENDS += "virtual/libc libgcc systemd libinput libxkbcommon"
+RDEPENDS:${PN} += "libgcc libudev libinput libxkbcommon"
+# Units: influxdb3-core ExecStartPre uses bash, the display ExecStartPre uses
+# seq (coreutils), the power-off guard uses grep. ca-certificates for the
+# daemon's TLS pools and the UI's release check.
+RDEPENDS:${PN} += "bash coreutils grep ca-certificates"
+
+inherit systemd
+
+# Verify before installing anything: the pinned tarball SHA-256, the ed25519
+# signature over manifest.json, every app binary's SHA-256 and the public/
+# tree hash against the manifest (same checks as the main repo's
+# scripts/verify-bundle.sh). Any mismatch fails the build.
+do_configure() {
+    tarball="${HH_BUNDLE_DIR}/${HH_BUNDLE_NAME}.tar.gz"
+    got=$(sha256sum "$tarball" | cut -d' ' -f1)
+    if [ "$got" != "${HH_BUNDLE_SHA256}" ]; then
+        bbfatal "bundle $tarball has SHA-256 $got, expected ${HH_BUNDLE_SHA256}"
+    fi
+
+    cd ${S}
+    v=${WORKDIR}/verify
+    rm -rf $v && mkdir -p $v
+    tr -d '[:space:]' < ${UNPACKDIR}/vendor-release.pub | openssl base64 -d -A > $v/pub.raw
+    [ "$(wc -c < $v/pub.raw)" -eq 32 ] || bbfatal "vendor-release.pub is not a raw 32-byte ed25519 key"
+    # SubjectPublicKeyInfo DER prefix for ed25519 (RFC 8410) + the raw key.
+    { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; cat $v/pub.raw; } > $v/pub.der
+    openssl pkey -pubin -inform DER -in $v/pub.der -out $v/pub.pem
+    openssl base64 -d -A -in manifest.json.sig -out $v/sig.bin
+    openssl pkeyutl -verify -pubin -inkey $v/pub.pem -rawin \
+        -in manifest.json -sigfile $v/sig.bin \
+        || bbfatal "manifest.json signature does not verify against vendor-release.pub"
+
+    grep -q "\"bundle_version\": *\"${HH_BUNDLE_VERSION}\"" manifest.json \
+        || bbfatal "manifest bundle_version is not ${HH_BUNDLE_VERSION}"
+
+    flat=$(tr -d '\n\r' < manifest.json)
+    for b in hash-hammer hash-hammer-display hash-hammer-ui hash-hammer-rollback; do
+        want=$(printf '%s' "$flat" \
+            | grep -o "\"binary\": *\"bin/$b\", *\"sha256\": *\"[0-9a-f]*\"" \
+            | grep -o '[0-9a-f]\{64\}')
+        got=$(sha256sum bin/$b | cut -d' ' -f1)
+        [ -n "$want" ] && [ "$got" = "$want" ] \
+            || bbfatal "bin/$b SHA-256 $got does not match the manifest ($want)"
+        bbnote "bin/$b sha256 $got OK"
+    done
+
+    want=$(sed -n 's/.*"public_sha256"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p' manifest.json | head -n1)
+    got=$(cd public && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)
+    [ -n "$want" ] && [ "$got" = "$want" ] \
+        || bbfatal "public/ tree hash $got does not match the manifest ($want)"
+    bbnote "bundle ${HH_BUNDLE_VERSION}: signature and all manifest hashes OK"
+}
+
+do_compile[noexec] = "1"
+
+# Layout = scripts/stage2.sh's:
+#   /opt/hash-hammer/bin/{hash-hammer,hash-hammer-display,hash-hammer-ui,hash-hammer-rollback}
+#   /opt/hash-hammer/bin/public/        (UI assets, next to the UI binary)
+#   /opt/hash-hammer/libexec/hash-hammer-poweroff (ExecStopPost guard, outside
+#                                       bin/ so OTA swaps never replace it)
+#   units, udev rule, /etc/hash-hammer/*.json defaults, /var/lib/hash-hammer.
+# Not installed: install/ (stage2 itself), dtbo/ (the panel is in the image's
+# own DT, rk3566-hash-hammer.dts) and systemd/journald.conf.d (journald policy
+# belongs to hash-hammer-os-conf: persistent, 64M; the bundle's 200M cap is
+# for the Radxa BSP image, and a second drop-in would override ours).
+do_install() {
+    install -d ${D}/opt/hash-hammer/bin
+    for b in hash-hammer hash-hammer-display hash-hammer-ui hash-hammer-rollback; do
+        install -m 0755 ${S}/bin/$b ${D}/opt/hash-hammer/bin/$b
+    done
+    cp -R --no-preserve=ownership ${S}/public ${D}/opt/hash-hammer/bin/public
+    find ${D}/opt/hash-hammer/bin/public -type d -exec chmod 0755 {} +
+    find ${D}/opt/hash-hammer/bin/public -type f -exec chmod 0644 {} +
+
+    install -D -m 0755 ${S}/libexec/hash-hammer-poweroff \
+        ${D}/opt/hash-hammer/libexec/hash-hammer-poweroff
+
+    install -d ${D}${systemd_system_unitdir}
+    install -m 0644 ${S}/systemd/*.service ${S}/systemd/*.timer ${S}/systemd/*.target \
+        ${D}${systemd_system_unitdir}/
+
+    install -d ${D}${sysconfdir}/udev/rules.d
+    install -m 0644 ${S}/udev/*.rules ${D}${sysconfdir}/udev/rules.d/
+
+    install -d ${D}${sysconfdir}/hash-hammer
+    install -m 0644 ${S}/configs/hh_config.json ${S}/configs/chains.json \
+        ${S}/configs/pools.json ${D}${sysconfdir}/hash-hammer/
+
+    install -d ${D}/var/lib/hash-hammer/influxdb
+    install -d ${D}/var/lib/hash-hammer/update-pending
+    install -d ${D}/var/lib/hash-hammer/updates
+}
+
+# Enabled at image time (systemctl preset/enable offline). The daemon units
+# are WantedBy=hash-hammer.target, the target is WantedBy=multi-user.target;
+# rollback@ units are templates started on demand by the updater.
+SYSTEMD_SERVICE:${PN} = "hash-hammer.target hash-hammer.service \
+    hash-hammer-display.service hash-hammer-ui.service influxdb3-core.service \
+    hash-hammer-rollback-boot.service"
+SYSTEMD_AUTO_ENABLE = "enable"
+
+FILES:${PN} = "/opt/hash-hammer ${systemd_system_unitdir} \
+    ${sysconfdir}/udev/rules.d ${sysconfdir}/hash-hammer \
+    /var/lib/hash-hammer"
+CONFFILES:${PN} = "${sysconfdir}/hash-hammer/hh_config.json \
+    ${sysconfdir}/hash-hammer/chains.json ${sysconfdir}/hash-hammer/pools.json"
+
+# Ship the signed binaries byte-for-byte: no strip, no debug split (either
+# would change the bytes the manifest signature and the OTA updater's
+# sha256 checks cover). They are release builds, already stripped, linked
+# by the main repo's toolchain (not OE's LDFLAGS).
+INHIBIT_PACKAGE_STRIP = "1"
+INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
+INHIBIT_SYSROOT_STRIP = "1"
+INSANE_SKIP:${PN} += "already-stripped ldflags"
+
+# Takes over /opt/hash-hammer/bin from the old from-source recipes.
+RPROVIDES:${PN} += "hash-hammer-daemons hash-hammer-ui"
+RREPLACES:${PN} += "hash-hammer-daemons hash-hammer-ui"
+RCONFLICTS:${PN} += "hash-hammer-daemons hash-hammer-ui"

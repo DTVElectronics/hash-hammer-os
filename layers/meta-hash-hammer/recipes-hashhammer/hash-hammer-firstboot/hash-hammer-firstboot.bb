@@ -22,7 +22,7 @@ SYSTEMD_SERVICE:${PN} = "hash-hammer-firstboot.service hash-hammer-influx-retent
 SYSTEMD_AUTO_ENABLE = "enable"
 
 # coreutils: base64, head -c, mktemp, sha256sum, od; systemd: systemd-id128.
-RDEPENDS:${PN} = "coreutils sed grep systemd hash-hammer-config influxdb3"
+RDEPENDS:${PN} = "coreutils sed grep systemd hash-hammer-bundle influxdb3"
 
 do_install() {
     install -d ${D}${libexecdir}/hash-hammer

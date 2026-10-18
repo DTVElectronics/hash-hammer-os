@@ -6,3 +6,8 @@ Build the Hash Hammer image with:
 
 The default MACHINE is hash-hammer (Radxa Zero 3E / RK3566) and the default
 DISTRO is hash-hammer-os (meta-hash-hammer/conf/distro/hash-hammer-os.conf).
+
+The hash-hammer apps come from a signed prebuilt release bundle, not from a
+Rust build: put hash-hammer-bundle-<version>-aarch64-unknown-linux-gnu.tar.gz
+(+ .sha256) into ${DL_DIR}/hash-hammer-bundle/ (see
+recipes-hashhammer/hash-hammer-bundle/hash-hammer-bundle_*.bb).

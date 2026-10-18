@@ -1,6 +1,0 @@
-[Unit]
-Description=Hash Hammer Services
-Wants=hash-hammer-display.service influxdb3-core.service hash-hammer.service hash-hammer-ui.service
-
-[Install]
-WantedBy=multi-user.target

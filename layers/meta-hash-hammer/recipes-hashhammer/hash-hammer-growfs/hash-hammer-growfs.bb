@@ -2,7 +2,10 @@ SUMMARY = "Grow rootfs to fill the SD card on first boot"
 DESCRIPTION = "One-shot systemd service that expands the root partition to the \
 full size of the storage device and online-resizes the ext4 filesystem, so a \
 single .wic uses the whole card (16 GB, 64 GB, etc.) for logs and InfluxDB data."
-LICENSE = "CLOSED"
+# Part of the GPL-licensed hash-hammer project; no licence file ships with
+# these sources, so point at the common licence text.
+LICENSE = "GPL-3.0-only"
+LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
 SRC_URI = "file://hh-growroot file://hash-hammer-growfs.service"
 S = "${UNPACKDIR}"

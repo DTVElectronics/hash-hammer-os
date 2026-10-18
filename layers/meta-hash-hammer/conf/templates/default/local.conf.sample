@@ -28,8 +28,11 @@ BB_DISKMON_DIRS ??= "\
 
 CONF_VERSION = "2"
 
-# Accept the commercial/firmware license flags Rockchip BSP firmware needs.
-LICENSE_FLAGS_ACCEPTED += "commercial"
+# No layer in this build sets LICENSE_FLAGS = "commercial" (meta-rockchip's
+# rkbin blobs do not), so do not accept it blanket-wide: a recipe that needs
+# it should fail the build and be accepted by name, e.g.
+#   LICENSE_FLAGS_ACCEPTED += "commercial_<recipe>"
+#LICENSE_FLAGS_ACCEPTED += "commercial"
 
 # Reclaim disk during the build; comment out to keep work dirs for debugging.
 INHERIT += "rm_work"

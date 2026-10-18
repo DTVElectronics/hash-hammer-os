@@ -2,7 +2,10 @@ SUMMARY = "Hash Hammer systemd units, udev rules and default configs"
 DESCRIPTION = "Installs the hash-hammer.target service set (miner, display, UI, \
 influxdb3, rollback), the DRM udev rule, default /etc/hash-hammer configs and \
 the /var/lib/hash-hammer data dirs, and enables the service set."
-LICENSE = "CLOSED"
+# Part of the GPL-licensed hash-hammer project; no licence file ships with
+# these sources, so point at the common licence text.
+LICENSE = "GPL-3.0-only"
+LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
 # files/systemd, files/udev and files/configs are verbatim copies of the main
 # hash-hammer repo (see files/UPSTREAM; refresh with

@@ -1,0 +1,15 @@
+# Name the Zero 3E's Ethernet (gmac1 @ fe010000) end1, as on the Radxa BSP
+# image. Mainline's DT alias is ethernet0, which systemd names end0, but the
+# daemon hard-codes "end1" for its IP / mDNS / traffic stats (hash-hammer
+# mdns.rs, api.rs) and reported an empty IP. Remove this file once the daemon
+# detects the default-route interface instead.
+#
+# A matching .link file replaces 99-default.link for this device, so carry
+# over the default MAC policy (stable MAC from machine-id if the MAC is random).
+[Match]
+Path=platform-fe010000.ethernet
+
+[Link]
+Name=end1
+MACAddressPolicy=persistent
+AlternativeNamesPolicy=database onboard slot path

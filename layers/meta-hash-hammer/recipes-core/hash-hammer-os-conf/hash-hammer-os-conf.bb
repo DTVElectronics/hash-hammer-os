@@ -1,10 +1,18 @@
 SUMMARY = "Hash Hammer OS-level systemd configuration"
 DESCRIPTION = "Board/OS policy for the Hash Hammer image that is not part of \
-the miner application: keeps the front-panel VT (tty1) free for \
-hash-hammer-display."
+the miner application: panel VT free of gettys, hardware watchdog, capped \
+persistent journal, no LLMNR, bounded wait for time sync, and the end1 \
+Ethernet name the daemon expects."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
+SRC_URI = " \
+    file://system-watchdog.conf \
+    file://journald.conf \
+    file://resolved.conf \
+    file://10-hash-hammer-end1.link \
+    file://time-wait-sync-timeout.conf \
+"
 S = "${UNPACKDIR}"
 
 inherit allarch
@@ -18,6 +26,24 @@ do_install() {
     install -d ${D}${sysconfdir}/systemd/system
     ln -sf /dev/null ${D}${sysconfdir}/systemd/system/getty@tty1.service
     ln -sf /dev/null ${D}${sysconfdir}/systemd/system/autovt@tty1.service
+
+    install -D -m 0644 ${S}/system-watchdog.conf \
+        ${D}${systemd_unitdir}/system.conf.d/10-hash-hammer-os.conf
+    install -D -m 0644 ${S}/journald.conf \
+        ${D}${systemd_unitdir}/journald.conf.d/10-hash-hammer-os.conf
+    install -D -m 0644 ${S}/resolved.conf \
+        ${D}${systemd_unitdir}/resolved.conf.d/10-hash-hammer-os.conf
+    install -D -m 0644 ${S}/10-hash-hammer-end1.link \
+        ${D}${systemd_unitdir}/network/10-hash-hammer-end1.link
+    install -D -m 0644 ${S}/time-wait-sync-timeout.conf \
+        ${D}${systemd_system_unitdir}/systemd-time-wait-sync.service.d/10-hash-hammer-os.conf
 }
 
-FILES:${PN} = "${sysconfdir}/systemd/system"
+FILES:${PN} = " \
+    ${sysconfdir}/systemd/system \
+    ${systemd_unitdir}/system.conf.d \
+    ${systemd_unitdir}/journald.conf.d \
+    ${systemd_unitdir}/resolved.conf.d \
+    ${systemd_unitdir}/network \
+    ${systemd_system_unitdir}/systemd-time-wait-sync.service.d \
+"

@@ -9,7 +9,9 @@ MACHINE ??= "hash-hammer"
 DL_DIR ?= "${TOPDIR}/../../downloads"
 SSTATE_DIR ?= "${TOPDIR}/../../sstate-cache"
 
-DISTRO ?= "nodistro"
+# Hash Hammer OS distro policy (meta-hash-hammer/conf/distro/hash-hammer-os.conf):
+# persistent /var/log, journald only (no syslog daemon), licence compliance.
+DISTRO ?= "hash-hammer-os"
 PACKAGE_CLASSES ?= "package_ipk"
 
 # Build host package manager / sanity

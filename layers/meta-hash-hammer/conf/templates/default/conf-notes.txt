@@ -1,7 +1,8 @@
 ### hash-hammer-os build environment ###
 
-Common build targets for this configuration:
+Build the Hash Hammer image with:
 
-    bitbake core-image-full-cmdline
+    bitbake hash-hammer-image
 
-The default MACHINE is hash-hammer (Radxa Zero 3E / RK3568).
+The default MACHINE is hash-hammer (Radxa Zero 3E / RK3566) and the default
+DISTRO is hash-hammer-os (meta-hash-hammer/conf/distro/hash-hammer-os.conf).

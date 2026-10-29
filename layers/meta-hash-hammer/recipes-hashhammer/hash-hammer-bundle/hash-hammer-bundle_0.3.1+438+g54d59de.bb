@@ -20,8 +20,8 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 # To move to a new release: copy the new tarball there, then update
 # HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
 # hash-hammer-bundle_<describe with - replaced by +>.bb (that sets PV).
-HH_BUNDLE_VERSION = "0.3.1-432-gfd28f9d"
-HH_BUNDLE_SHA256 = "a5ed2d5a036b1fb33566babbeee816737b87fb8d5665f2ac1085d858a5f9b631"
+HH_BUNDLE_VERSION = "0.3.1-438-g54d59de"
+HH_BUNDLE_SHA256 = "cfdf39bc23ed8952a0fb2d2eb343dc6f7d7accbdca888b2193a8b73673905cbd"
 
 HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
 HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"

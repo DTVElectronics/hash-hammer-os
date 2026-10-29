@@ -20,8 +20,8 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 # To move to a new release: copy the new tarball there, then update
 # HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
 # hash-hammer-bundle_<describe with - replaced by +>.bb (that sets PV).
-HH_BUNDLE_VERSION = "0.3.1-246-g59c1d63"
-HH_BUNDLE_SHA256 = "cd7489a05845321810e43c9ad6d8b5171562dc3f8c647ca2192b13bdb73b962e"
+HH_BUNDLE_VERSION = "0.3.1-432-gfd28f9d"
+HH_BUNDLE_SHA256 = "a5ed2d5a036b1fb33566babbeee816737b87fb8d5665f2ac1085d858a5f9b631"
 
 HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
 HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"
@@ -46,6 +46,8 @@ RDEPENDS:${PN} += "libgcc libudev libinput libxkbcommon"
 # seq (coreutils), the power-off guard uses grep. ca-certificates for the
 # daemon's TLS pools and the UI's release check.
 RDEPENDS:${PN} += "bash coreutils grep ca-certificates"
+# hash-hammer-backup-import finds and mounts the HHSETUP partition.
+RDEPENDS:${PN} += "util-linux-findmnt util-linux-lsblk util-linux-mount util-linux-umount gawk sed"
 
 inherit systemd
 
@@ -117,6 +119,9 @@ do_install() {
 
     install -D -m 0755 ${S}/libexec/hash-hammer-poweroff \
         ${D}/opt/hash-hammer/libexec/hash-hammer-poweroff
+    # Boot-time import of settings backups (*.hhbackup) from HHSETUP.
+    install -D -m 0755 ${S}/libexec/hash-hammer-backup-import \
+        ${D}/opt/hash-hammer/libexec/hash-hammer-backup-import
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${S}/systemd/*.service ${S}/systemd/*.timer ${S}/systemd/*.target \
@@ -139,7 +144,7 @@ do_install() {
 # rollback@ units are templates started on demand by the updater.
 SYSTEMD_SERVICE:${PN} = "hash-hammer.target hash-hammer.service \
     hash-hammer-display.service hash-hammer-ui.service influxdb3-core.service \
-    hash-hammer-rollback-boot.service"
+    hash-hammer-rollback-boot.service hash-hammer-backup-import.service"
 SYSTEMD_AUTO_ENABLE = "enable"
 
 FILES:${PN} = "/opt/hash-hammer ${systemd_system_unitdir} \

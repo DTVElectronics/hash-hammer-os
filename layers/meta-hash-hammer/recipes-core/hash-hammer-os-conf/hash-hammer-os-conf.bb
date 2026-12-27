@@ -1,8 +1,7 @@
 SUMMARY = "Hash Hammer OS-level systemd configuration"
 DESCRIPTION = "Board/OS policy for the Hash Hammer image that is not part of \
-the miner application: panel VT free of gettys, hardware watchdog, capped \
-persistent journal, no LLMNR, bounded wait for time sync, and the end1 \
-Ethernet name the daemon expects."
+the miner application: panel VT free of gettys, hardware watchdog, journal in \
+RAM, no sleep, no LLMNR, and the end1 Ethernet name the daemon expects."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
@@ -11,7 +10,7 @@ SRC_URI = " \
     file://journald.conf \
     file://resolved.conf \
     file://10-hash-hammer-end1.link \
-    file://time-wait-sync-timeout.conf \
+    file://logind.conf \
     file://10-hash-hammer-os.preset \
 "
 S = "${UNPACKDIR}"
@@ -40,8 +39,14 @@ do_install() {
         ${D}${systemd_unitdir}/resolved.conf.d/10-hash-hammer-os.conf
     install -D -m 0644 ${S}/10-hash-hammer-end1.link \
         ${D}${systemd_unitdir}/network/10-hash-hammer-end1.link
-    install -D -m 0644 ${S}/time-wait-sync-timeout.conf \
-        ${D}${systemd_system_unitdir}/systemd-time-wait-sync.service.d/10-hash-hammer-os.conf
+
+    # A miner must never sleep: it would stop mining and drop off the network,
+    # and nobody is there to wake it.
+    install -D -m 0644 ${S}/logind.conf \
+        ${D}${systemd_unitdir}/logind.conf.d/10-hash-hammer-os.conf
+    for t in sleep suspend hibernate hybrid-sleep suspend-then-hibernate; do
+        ln -sf /dev/null ${D}${sysconfdir}/systemd/system/$t.target
+    done
 }
 
 FILES:${PN} = " \
@@ -51,5 +56,5 @@ FILES:${PN} = " \
     ${systemd_unitdir}/journald.conf.d \
     ${systemd_unitdir}/resolved.conf.d \
     ${systemd_unitdir}/network \
-    ${systemd_system_unitdir}/systemd-time-wait-sync.service.d \
+    ${systemd_unitdir}/logind.conf.d \
 "

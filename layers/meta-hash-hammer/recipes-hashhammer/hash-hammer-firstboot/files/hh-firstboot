@@ -22,6 +22,9 @@ stamp_miner_name "$HH_CONFIG" || rc=1
 stamp_hostname || rc=1
 
 if [ "$rc" = 0 ]; then
+    # The data first, then the mark: after a power cut in between the steps
+    # simply run again. The other way round could leave an empty token file.
+    sync
     touch "$HH_STATE_DIR/.firstboot-done"
     sync
     echo "hash-hammer first boot provisioning done"

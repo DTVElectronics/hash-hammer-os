@@ -5,7 +5,8 @@
 # drive on Windows/macOS/Linux when the card is in a PC. Before booting, copy
 # your SSH public key there as `authorized_keys` (or `ssh/authorized_keys`);
 # hash-hammer-ssh-keys.service installs it for the `hhadmin` user on boot and
-# then deletes it from HHSETUP. Nothing mounts HHSETUP permanently.
+# then deletes it from HHSETUP. Nothing mounts HHSETUP permanently. The image
+# puts one file there, README.txt (IMAGE_BOOT_FILES in the machine config).
 #
 # rootfsA stays the LAST partition so hh-growroot can grow it to the card
 # (it finds its partition number at runtime; it is now 10, was 9). U-Boot
@@ -32,7 +33,7 @@ part reserved2 --offset 8192s  --fixed-size 4096K --fstype=none --part-name rese
 part loader2   --offset 16384s --fixed-size 4096K --fstype=none --part-name loader2   --source rawcopy --sourceparams="file=u-boot.${UBOOT_SUFFIX}"
 part atf       --offset 24576s --fixed-size 4096K --fstype=none --part-name atf
 # Microsoft basic data type so Windows/macOS mount it.
-part hhsetup   --offset 32768s --fixed-size 16M   --fstype=vfat --label HHSETUP --part-name hhsetup --part-type EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+part hhsetup   --source bootimg_partition --offset 32768s --fixed-size 16M   --fstype=vfat --label HHSETUP --part-name hhsetup --part-type EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
 part /         --label rootfsA --active           --fstype=ext4 --part-name rootfsA   --source rootfs  --part-type ${ROOT_DPS}
 
 bootloader --ptable gpt

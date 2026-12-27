@@ -1,22 +1,40 @@
 #!/bin/sh
-# Grow the root partition to fill the whole storage device, then online-resize
-# the ext4 filesystem. Runs once on first boot (see hash-hammer-growfs.service),
-# so the same .wic uses the entire 16 GB / 64 GB / any-size SD card.
-set -e
+# Grow the root partition and its ext4 filesystem to fill the storage device,
+# so one image fits every SD card. Runs at boot until it succeeded once (see
+# hash-hammer-growfs.service); a second run changes nothing.
+#
+# Any failure ends the script with an error: the service then runs again at the
+# next boot instead of leaving a small root for good.
+set -eu
 
-dev=$(findmnt -no SOURCE /)                       # e.g. /dev/mmcblk0p9
-base=$(basename "$dev")                           # mmcblk0p9
-disk="/dev/$(lsblk -no PKNAME "$dev")"            # /dev/mmcblk0
-partnum=$(cat "/sys/class/block/${base}/partition" 2>/dev/null || echo "${dev##*[!0-9]}")
+say() { echo "hh-growroot: $*"; }
+die() { say "ERROR: $*" >&2; exit 1; }
 
-echo "hh-growroot: root=${dev} disk=${disk} part=${partnum}"
+# For tests on an image file: hh-growroot --table-only DISK PARTNUM
+if [ "${1:-}" = --table-only ]; then
+    disk=$2 partnum=$3 dev=
+else
+    dev=$(findmnt -no SOURCE /)                 # /dev/mmcblk0p2
+    dev=$(readlink -f "$dev")                   # also when it is a by-uuid link
+    base=$(basename "$dev")
+    [ -r "/sys/class/block/$base/partition" ] || die "root $dev is not a partition"
+    partnum=$(cat "/sys/class/block/$base/partition")
+    disk=/dev/$(basename "$(dirname "$(readlink -f "/sys/class/block/$base")")")
+fi
+[ -e "$disk" ] || die "no disk $disk"
 
-# Relocate the GPT backup header to the true end of the (now larger) disk.
-sgdisk -e "$disk" || true
-# Grow the root partition to the end of the disk.
-parted -s "$disk" resizepart "$partnum" 100% || true
-partprobe "$disk" 2>/dev/null || true
-# Online-grow the mounted ext4 root filesystem.
+# Only the last partition can grow.
+last=$(sfdisk --quiet --list -o Start,Device "$disk" | sort -n | tail -n1 | sed 's/.*[^0-9]//')
+[ "$last" = "$partnum" ] || die "partition $partnum is not the last one on $disk (that is $last)"
+
+say "root=${dev:-none} disk=$disk partition=$partnum"
+# The backup table belongs at the real end of the card, then the partition
+# may use the space before it. Start, type, name and UUID stay as they are.
+sfdisk --quiet --relocate gpt-bak-std "$disk"
+echo ', +' | sfdisk --quiet --no-reread --no-tell-kernel -N "$partnum" "$disk"
+[ -n "$dev" ] || exit 0
+
+partx --update --nr "$partnum" "$disk"
 resize2fs "$dev"
-
-echo "hh-growroot: done"
+sync
+say "done, root has $(df -h / | awk 'NR == 2 { print $2 }')"

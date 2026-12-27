@@ -138,8 +138,8 @@ do_compile[noexec] = "1"
 #   units, udev rule, /etc/hash-hammer/*.json defaults, /var/lib/hash-hammer.
 # Not installed: install/ (stage2 itself), dtbo/ (the panel is in the image's
 # own DT, rk3566-hash-hammer.dts) and systemd/journald.conf.d (journald policy
-# belongs to hash-hammer-os-conf: persistent, 64M; the bundle's 200M cap is
-# for the Radxa BSP image, and a second drop-in would override ours).
+# belongs to hash-hammer-os-conf: a second
+# drop-in from the bundle would override it).
 do_install() {
     install -d ${D}/opt/hash-hammer/bin
     for b in hash-hammer hash-hammer-display hash-hammer-ui hash-hammer-rollback; do

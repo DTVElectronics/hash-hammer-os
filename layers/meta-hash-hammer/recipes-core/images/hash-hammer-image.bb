@@ -16,7 +16,6 @@ IMAGE_INSTALL = " \
     packagegroup-core-boot \
     hash-hammer-bundle \
     influxdb3 \
-    hash-hammer-config \
     hash-hammer-firstboot \
     hash-hammer-os-conf \
     hash-hammer-growfs \
@@ -44,4 +43,4 @@ HH_BASE_TOOLS = " \
 "
 
 # For a person logged in over SSH who has to find a fault.
-HH_SUPPORT_TOOLS = "less ethtool i2c-tools libgpiod-tools"
+HH_SUPPORT_TOOLS = "less ethtool i2c-tools libgpiod-tools curl systemd-analyze"

@@ -11,7 +11,10 @@
 # is still removed so the card does not keep stale provisioning data.
 #
 # Accepted file names on HHSETUP: authorized_keys, ssh/authorized_keys
-# (also with a .txt suffix, which Windows editors like to add).
+# (also with a .txt suffix, which Windows editors like to add), or a public key
+# file under the name ssh-keygen gives it (id_ed25519.pub, id_rsa.pub, ...).
+# What happened is written to SSH-RESULT.txt there: the owner has no other way
+# to see it. A private key put there by mistake is deleted, never used.
 # Env (tests only): HH_ADMIN, HH_SETUP_DEV, HH_ADMIN_HOME, HH_SKIP_MOUNT=1 + HH_SETUP_MNT.
 set -u
 
@@ -20,7 +23,12 @@ ADMIN_HOME="${HH_ADMIN_HOME:-/home/$ADMIN}"
 MNT="${HH_SETUP_MNT:-/run/hh-setup}"
 TAG="hash-hammer-ssh-keys"
 
-say() { echo "$TAG: $*"; }
+RESULT=""
+say() {
+    echo "$TAG: $*"
+    RESULT="$RESULT$*
+"
+}
 
 # The HHSETUP partition of the disk we booted from (not some USB stick that
 # happens to carry the same label).
@@ -71,7 +79,7 @@ install_keys() {
     say "installed $n SSH key(s) for $ADMIN from HHSETUP:"
     # Fingerprints only (public anyway), so the owner can match them.
     if command -v ssh-keygen >/dev/null 2>&1; then
-        ssh-keygen -lf "$ADMIN_HOME/.ssh/authorized_keys" 2>/dev/null | sed "s/^/$TAG:   /"
+        say "$(ssh-keygen -lf "$ADMIN_HOME/.ssh/authorized_keys" 2>/dev/null)"
     fi
     return 0
 }
@@ -101,8 +109,15 @@ fi
 
 found=0
 if [ "$mounted" = 1 ] || [ "${HH_SKIP_MOUNT:-0}" = 1 ]; then
-    for f in authorized_keys authorized_keys.txt ssh/authorized_keys ssh/authorized_keys.txt; do
-        p="$MNT/$f"
+    for p in "$MNT"/id_* "$MNT"/ssh/id_*; do
+        [ -f "$p" ] && grep -q 'PRIVATE KEY-----' "$p" || continue
+        found=1
+        say "WARNING: $(basename "$p") is a PRIVATE key. It was deleted here and not used. Copy the file ending in .pub instead."
+        remove_src "$p"
+    done
+    for p in "$MNT/authorized_keys" "$MNT/authorized_keys.txt" \
+        "$MNT/ssh/authorized_keys" "$MNT/ssh/authorized_keys.txt" \
+        "$MNT"/id_*.pub "$MNT"/id_*.pub.txt "$MNT"/ssh/id_*.pub; do
         [ -f "$p" ] || continue
         found=1
         if install_keys "$p"; then
@@ -110,6 +125,11 @@ if [ "$mounted" = 1 ] || [ "${HH_SKIP_MOUNT:-0}" = 1 ]; then
         fi
         break
     done
+    if [ "$found" = 1 ]; then
+        { date '+%Y-%m-%d %H:%M'; printf '%s' "$RESULT"; echo "Log in with: ssh $ADMIN@<address of the miner>"; } \
+            | sed 's/$/\r/' > "$MNT/SSH-RESULT.txt" 2>/dev/null || true
+        sync
+    fi
 fi
 [ "$mounted" = 1 ] && { umount "$MNT" 2>/dev/null || umount -l "$MNT"; rmdir "$MNT" 2>/dev/null; }
 
@@ -118,6 +138,6 @@ if have_keys; then
 else
     say "SSH: NO key installed. SSH is key-only (no passwords), so nobody can log in."
     say "To enable SSH: put the card in a PC, copy your public key (e.g. ~/.ssh/id_ed25519.pub)"
-    say "to the HHSETUP drive as authorized_keys, and boot again. Then: ssh $ADMIN@<ip>"
+    say "to the HHSETUP drive, and boot again. Then: ssh $ADMIN@<ip>"
 fi
 exit 0

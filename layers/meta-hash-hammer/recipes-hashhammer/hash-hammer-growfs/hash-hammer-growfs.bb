@@ -16,8 +16,8 @@ SYSTEMD_SERVICE:${PN} = "hash-hammer-growfs.service"
 SYSTEMD_AUTO_ENABLE = "enable"
 
 # Tools the grow script uses at runtime.
-RDEPENDS:${PN} = "gptfdisk parted e2fsprogs-resize2fs util-linux-findmnt \
-    util-linux-lsblk util-linux-partx"
+RDEPENDS:${PN} = "util-linux-sfdisk util-linux-partx util-linux-findmnt \
+    e2fsprogs-resize2fs coreutils sed gawk"
 
 do_install() {
     install -d ${D}${sbindir}

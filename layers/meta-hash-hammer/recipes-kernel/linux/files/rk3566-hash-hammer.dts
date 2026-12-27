@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
- * Hash Hammer miner on a Radxa ZERO 3E (RK3566), for the mainline /
- * linux-next kernel.
+ * Hash Hammer miner on a Radxa ZERO 3E (RK3566), for the mainline
+ * kernel (linux-yocto 6.18).
  *
  * Replaces what stage2.sh does on the Radxa BSP image with overlays
  * (rk3568-uart4-m1.dtbo + rk3568-i2c4-m0.dtbo + hh-display.dtbo, from
@@ -11,7 +11,8 @@
  *   i2c4,  m0 pins (header 27/28, GPIO4_B2/B3) -> /dev/i2c-4   hashboard I2C
  *   spi3,  m1 pins + ST7789V panel (fbtft)     -> /dev/fb0     front panel
  *
- * The /dev names come from the serial4 / i2c4 aliases in rk356x-base.dtsi;
+ * The /dev names come from the serial4 / i2c4 aliases in rk356x-base.dtsi
+ * (ttyS4 also needs CONFIG_SERIAL_8250_RUNTIME_UARTS > 4, see hash-hammer.cfg);
  * configs/chains.json expects exactly these paths.
  *
  * NEEDS HARDWARE VALIDATION (written without a board):
@@ -38,7 +39,10 @@
 	model = "Hash Hammer (Radxa ZERO 3E)";
 };
 
-/* Hashboard chain UART: 115200 baud, see configs/chains.json. */
+/*
+ * Hashboard chain UART: the chips start at 115200 baud, then both sides switch
+ * to the speed in configs/chains.json (3125000 for new miners).
+ */
 &uart4 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&uart4m1_xfer>;

@@ -29,14 +29,30 @@
  *    the right way up (rotate=180 here AND SLINT_KMS_ROTATION=180 in the
  *    display unit, as on the fleet) and that rockchipdrm's fbdev emulation
  *    (HDMI) does not take fb0 first.
- *  - uart4 keeps the DMA channels from rk356x-base.dtsi; the BSP overlay may
- *    differ. If the chain link misbehaves, try /delete-property/ dmas.
+ *  - uart4 works without DMA (rk356x-base.dtsi names no channels), so the
+ *    processor has to fetch every few bytes in time. At 3125000 baud look at
+ *    "oe:" (bytes lost) in /proc/tty/driver/serial, or "Missed bytes" on the
+ *    chain page.
  */
 
 #include "rk3566-radxa-zero-3e.dts"
 
 / {
 	model = "Hash Hammer (Radxa ZERO 3E)";
+
+	/*
+	 * The last kernel messages before a crash, kept over the restart. Same
+	 * place as Rockchip's own kernel uses (and rk3566-lckfb-tspi.dts).
+	 */
+	reserved-memory {
+		ramoops@110000 {
+			compatible = "ramoops";
+			reg = <0x0 0x110000 0x0 0xf0000>;
+			record-size = <0x20000>;
+			console-size = <0x80000>;
+			ecc-size = <16>;
+		};
+	};
 };
 
 /*

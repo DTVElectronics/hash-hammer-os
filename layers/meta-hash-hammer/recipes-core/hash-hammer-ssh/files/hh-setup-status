@@ -1,0 +1,56 @@
+#!/bin/sh
+# Writes MINER-STATUS.txt to the HHSETUP drive: with the card in a PC the owner
+# can read what the miner did, also when neither the web page nor the front
+# panel shows anything. Run a few minutes after the start; the card is written
+# only when something changed.
+set -u
+. "${HH_SETUP_LIB:-/usr/libexec/hash-hammer/hh-setup-drive.sh}"
+
+runs() { [ "$(systemctl is-active "$1" 2>/dev/null)" = active ]; }
+
+status() {
+    name=$(cat /etc/hostname)
+    os=$(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)
+    app=$(sed -n 's/.*"bundle_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' /opt/hash-hammer/manifest.json 2>/dev/null | head -n1)
+    ip=$(ip -4 -o addr show scope global 2>/dev/null | awk '{ sub("/.*", "", $4); print $4; exit }')
+    echo "HASH HAMMER - STATUS OF THE MINER"
+    echo
+    echo "Name:      $name"
+    if [ -n "$ip" ]; then
+        echo "Web page:  http://$name.local:8124"
+        echo "           http://$ip:8124"
+    else
+        echo "Network:   NO ADDRESS. Check the network cable and the router."
+    fi
+    if ! runs hash-hammer-ui.service; then echo "           The web page program does NOT run."; fi
+    if runs hash-hammer.service; then
+        why=$(curl -s -m 5 http://127.0.0.1:8080/api/v1/system/health 2>/dev/null \
+            | sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+        echo "Miner:     runs${why:+ ($why)}"
+    else
+        echo "Miner:     DOES NOT RUN. Last message:"
+        journalctl -u hash-hammer.service -n 60 -o cat --no-pager 2>/dev/null \
+            | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'ERROR|error|panicked' | tail -n 1 | cut -c1-300 | sed 's/^/           /'
+    fi
+    size=$(df -h / | awk 'NR == 2 { print $2 }')
+    if [ -e /var/lib/hash-hammer/.rootfs-grown ]; then
+        echo "SD card:   the whole card is used ($size)"
+    else
+        echo "SD card:   only $size is used, enlarging FAILED. It is tried again at the next start."
+    fi
+    if ls /var/lib/systemd/pstore/* >/dev/null 2>&1; then
+        echo "Crash:     the system crashed before; details are in /var/lib/systemd/pstore"
+    fi
+    echo "Version:   $os, Hash Hammer ${app:-unknown}"
+}
+
+new=$(status)
+setup_mount rw || { echo "hash-hammer-setup-status: $SETUP_WHY"; exit 0; }
+old=$(cat "$MNT/MINER-STATUS.txt" 2>/dev/null | tr -d "\r" | sed "/^Written: /d")
+if [ "$old" != "$new" ]; then
+    { echo "$new"; echo "Written:   $(date -u '+%Y-%m-%d %H:%M') UTC"; } | sed 's/$/\r/' > "$MNT/MINER-STATUS.new" \
+        && sync && mv -f "$MNT/MINER-STATUS.new" "$MNT/MINER-STATUS.txt" && sync \
+        && echo "hash-hammer-setup-status: written to HHSETUP"
+fi
+setup_umount
+exit 0

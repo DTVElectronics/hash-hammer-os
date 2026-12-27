@@ -44,3 +44,19 @@ HH_BASE_TOOLS = " \
 
 # For a person logged in over SSH who has to find a fault.
 HH_SUPPORT_TOOLS = "less ethtool i2c-tools libgpiod-tools curl systemd-analyze"
+
+# Programs that run as root for everybody (setuid). A miner has one login, and it
+# uses sudo: take the right away from those that nothing here needs.
+HH_NO_SETUID = "chfn chsh expiry gpasswd newgrp newuidmap newgidmap chage"
+hh_drop_setuid() {
+    for f in ${HH_NO_SETUID}; do
+        for p in $(find ${IMAGE_ROOTFS}${bindir} ${IMAGE_ROOTFS}${sbindir} -name "$f" -o -name "$f.*"); do
+            [ -L "$p" ] || chmod u-s,g-s "$p"
+        done
+    done
+}
+ROOTFS_POSTPROCESS_COMMAND += "hh_drop_setuid"
+
+# Next to the plain image: a small file to download, with its checksum. Raspberry
+# Pi Imager and balenaEtcher write it to a card as it is.
+IMAGE_FSTYPES:append = " wic.xz wic.xz.sha256sum"

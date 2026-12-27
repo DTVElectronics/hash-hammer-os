@@ -28,14 +28,14 @@ layers/clone-all.sh        # fetches every layer at its pinned commit
 
 The signed Hash Hammer bundle is not downloaded by the build: copy
 `hash-hammer-bundle-<version>-aarch64-unknown-linux-gnu.tar.gz` and its `.sha256` into
-`downloads/hash-hammer-bundle/` first. The recipe checks the signature.
+`downloads/hash-hammer-bundle/` first. It comes from `just release` in the
+`hash-hammer` repository, or from a release there. The recipe checks the signature.
 
-The image is `build/hash-hammer/tmp/deploy/images/hash-hammer/hash-hammer-image-hash-hammer.rootfs.wic`.
-Write it to a card with balenaEtcher, or:
+The images are in `build/hash-hammer/tmp/deploy/images/hash-hammer/`:
 
-```bash
-bmaptool copy hash-hammer-image-hash-hammer.rootfs.wic /dev/sdX
-```
+- `hash-hammer-image-hash-hammer.rootfs.wic.xz` and its `.sha256sum`: give this one to
+  others. balenaEtcher and Raspberry Pi Imager write it as it is.
+- the same without `.xz`, for `bmaptool copy <image>.wic /dev/sdX` (faster).
 
 For the first start on a board, `./build.sh hash-hammer-image-bringup` also makes an
 image with a root shell on the serial console. It is for the workbench only; never
@@ -56,5 +56,8 @@ missing (`HH_REQUIRED_KCONFIG` in the kernel recipe).
 - `layers/meta-hash-hammer/`: everything that is ours; the other layers are fetched.
 - `layers/meta-hash-hammer/files/wic/hash-hammer.wks`: the layout of the card.
 - `recipes-hashhammer/hash-hammer-firstboot`, `-growfs`: what happens at the first start.
-- `recipes-core/hash-hammer-ssh`: login with a key from the HHSETUP drive.
+- `recipes-core/hash-hammer-ssh`: login with a key from the HHSETUP drive, and
+  `MINER-STATUS.txt`, which the miner writes there 2 and 15 minutes after a start
+  (address, does the miner run, last error).
+- `recipes-core/hash-hammer-os-conf`: limits, watchdog, restart after a crash.
 - `recipes-core/hash-hammer-setup-readme`: the text an owner finds on that drive.

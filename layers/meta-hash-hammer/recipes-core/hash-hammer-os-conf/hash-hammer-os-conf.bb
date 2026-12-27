@@ -12,6 +12,11 @@ SRC_URI = " \
     file://10-hash-hammer-end1.link \
     file://logind.conf \
     file://10-hash-hammer-os.preset \
+    file://emergency-restart.conf \
+    file://sysctl.conf \
+    file://oom-miner.conf \
+    file://oom-influxdb.conf \
+    file://display-fb.conf \
 "
 S = "${UNPACKDIR}"
 
@@ -47,6 +52,18 @@ do_install() {
     for t in sleep suspend hibernate hybrid-sleep suspend-then-hibernate; do
         ln -sf /dev/null ${D}${sysconfdir}/systemd/system/$t.target
     done
+
+    for u in emergency rescue; do
+        install -D -m 0644 ${S}/emergency-restart.conf \
+            ${D}${systemd_system_unitdir}/$u.service.d/10-restart.conf
+    done
+    install -D -m 0644 ${S}/sysctl.conf ${D}${nonarch_libdir}/sysctl.d/60-hash-hammer-os.conf
+    install -D -m 0644 ${S}/oom-miner.conf \
+        ${D}${systemd_system_unitdir}/hash-hammer.service.d/10-oom.conf
+    install -D -m 0644 ${S}/oom-influxdb.conf \
+        ${D}${systemd_system_unitdir}/influxdb3-core.service.d/10-oom.conf
+    install -D -m 0644 ${S}/display-fb.conf \
+        ${D}${systemd_system_unitdir}/hash-hammer-display.service.d/10-fb.conf
 }
 
 FILES:${PN} = " \
@@ -57,4 +74,6 @@ FILES:${PN} = " \
     ${systemd_unitdir}/resolved.conf.d \
     ${systemd_unitdir}/network \
     ${systemd_unitdir}/logind.conf.d \
+    ${systemd_system_unitdir} \
+    ${nonarch_libdir}/sysctl.d \
 "

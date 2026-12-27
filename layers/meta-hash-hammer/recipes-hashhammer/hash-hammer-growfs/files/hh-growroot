@@ -36,5 +36,8 @@ echo ', +' | sfdisk --quiet --no-reread --no-tell-kernel -N "$partnum" "$disk"
 
 partx --update --nr "$partnum" "$disk"
 resize2fs "$dev"
+# The check at every start is a quick one. Look at everything at every 30th
+# start, for cards that wear out.
+tune2fs -c 30 "$dev" >/dev/null || say "could not set the full check"
 sync
 say "done, root has $(df -h / | awk 'NR == 2 { print $2 }')"

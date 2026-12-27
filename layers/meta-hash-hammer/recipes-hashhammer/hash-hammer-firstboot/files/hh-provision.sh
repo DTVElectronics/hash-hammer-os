@@ -216,18 +216,20 @@ config_db_name() {
     echo "${_n:-hash-hammer}"
 }
 
-# The token travels in the environment, never in argv (visible in ps).
+# The token travels in the environment, never in argv (visible in ps). The
+# official InfluxDB program needs its own Python library to start at all.
 influx_cli() {
-    INFLUXDB3_AUTH_TOKEN="$INFLUX_TOKEN" "$INFLUX_BIN" "$@"
+    LD_LIBRARY_PATH=/opt/hash-hammer/python/lib INFLUXDB3_AUTH_TOKEN="$INFLUX_TOKEN" "$INFLUX_BIN" "$@"
 }
 
 influx_wait_ready() {
     _i=0
     while [ "$_i" -lt "$1" ]; do
-        influx_cli show databases --host "$INFLUX_HOST" --format csv >/dev/null 2>&1 && return 0
+        _why=$(influx_cli show databases --host "$INFLUX_HOST" --format csv 2>&1 >/dev/null) && return 0
         _i=$((_i + 1))
         sleep 1
     done
+    echo "  InfluxDB says: $_why" >&2
     return 1
 }
 

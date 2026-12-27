@@ -17,3 +17,14 @@ hh_bringup_banner() {
         | tee -a ${IMAGE_ROOTFS}${sysconfdir}/issue ${IMAGE_ROOTFS}${sysconfdir}/motd > /dev/null
 }
 ROOTFS_POSTPROCESS_COMMAND += "hh_bringup_banner"
+
+# What must not be lost or hidden on the workbench: emergency mode gives a shell
+# instead of a restart, and the journal stays on the card.
+hh_bringup_keep() {
+    rm -f ${IMAGE_ROOTFS}${systemd_system_unitdir}/emergency.service.d/10-restart.conf \
+        ${IMAGE_ROOTFS}${systemd_system_unitdir}/rescue.service.d/10-restart.conf
+    install -d ${IMAGE_ROOTFS}${systemd_unitdir}/journald.conf.d
+    printf '[Journal]\nStorage=persistent\nSystemMaxUse=200M\n' \
+        > ${IMAGE_ROOTFS}${systemd_unitdir}/journald.conf.d/90-bringup.conf
+}
+ROOTFS_POSTPROCESS_COMMAND += "hh_bringup_keep"

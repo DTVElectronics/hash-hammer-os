@@ -17,7 +17,7 @@ SYSTEMD_AUTO_ENABLE = "enable"
 
 # Tools the grow script uses at runtime.
 RDEPENDS:${PN} = "util-linux-sfdisk util-linux-partx util-linux-findmnt \
-    e2fsprogs-resize2fs coreutils sed gawk"
+    e2fsprogs-resize2fs e2fsprogs-tune2fs coreutils sed gawk"
 
 do_install() {
     install -d ${D}${sbindir}

@@ -10,17 +10,18 @@
 # login at all: that is intended. Public keys are not secrets, but the file
 # is still removed so the card does not keep stale provisioning data.
 #
-# Accepted file names on HHSETUP: authorized_keys, ssh/authorized_keys
-# (also with a .txt suffix, which Windows editors like to add), or a public key
-# file under the name ssh-keygen gives it (id_ed25519.pub, id_rsa.pub, ...).
-# What happened is written to SSH-RESULT.txt there: the owner has no other way
-# to see it. A private key put there by mistake is deleted, never used.
-# Env (tests only): HH_ADMIN, HH_SETUP_DEV, HH_ADMIN_HOME, HH_SKIP_MOUNT=1 + HH_SETUP_MNT.
+# Accepted on HHSETUP, also in a folder "ssh": authorized_keys (or .txt, which
+# Windows editors like to add) and every file ending in .pub. All of them
+# together are the new key list. What happened is written to SSH-RESULT.txt there:
+# the owner has no other way to see it. A private key put there by mistake is
+# deleted, never used.
+# Env (tests only): HH_ADMIN, HH_ADMIN_HOME, HH_SETUP_LIB and those of
+# hh-setup-drive.sh.
 set -u
 
 ADMIN="${HH_ADMIN:-hhadmin}"
 ADMIN_HOME="${HH_ADMIN_HOME:-/home/$ADMIN}"
-MNT="${HH_SETUP_MNT:-/run/hh-setup}"
+. "${HH_SETUP_LIB:-/usr/libexec/hash-hammer/hh-setup-drive.sh}"
 TAG="hash-hammer-ssh-keys"
 
 RESULT=""
@@ -30,39 +31,27 @@ say() {
 "
 }
 
-# The HHSETUP partition of the disk we booted from (not some USB stick that
-# happens to carry the same label).
-find_setup_dev() {
-    [ -n "${HH_SETUP_DEV:-}" ] && { echo "$HH_SETUP_DEV"; return 0; }
-    root=$(findmnt -no SOURCE / 2>/dev/null) || return 1
-    disk=$(lsblk -no PKNAME "$root" 2>/dev/null | head -n1)
-    [ -n "$disk" ] || return 1
-    i=0
-    while [ $i -lt 20 ]; do
-        dev=$(lsblk -lnpo NAME,PARTLABEL "/dev/$disk" 2>/dev/null | awk '$2 == "hhsetup" { print $1; exit }')
-        [ -n "$dev" ] && [ -b "$dev" ] && { echo "$dev"; return 0; }
-        i=$((i + 1)); sleep 0.5
-    done
-    return 1
-}
+# File $1 as plain text: Windows line ends, and the extra bytes of the text
+# formats older Windows programs write (UTF-16, byte order mark), are dropped.
+plain() { tr -d '\r\000\376\377\357\273\277' < "$1"; echo; }
 
 # Usable key lines only: a supported key type and a plausible base64 blob,
-# no options (command=, from=, ...). CRLF from Windows editors is stripped.
+# no options (command=, from=, ...).
 filter_keys() {
-    tr -d '\r' < "$1" | grep -E '^[[:space:]]*(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)[[:space:]]+AAAA[0-9A-Za-z+/]{16,}={0,3}([[:space:]]|$)' \
+    plain "$1" | grep -E '^[[:space:]]*(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)[[:space:]]+AAAA[0-9A-Za-z+/]{16,}={0,3}([[:space:]]|$)' \
         | sed 's/^[[:space:]]*//' | awk '!seen[$0]++'
 }
 
 install_keys() {
-    src=$1
+    src=$1      # all key files of HHSETUP in one
     tmp=$(mktemp) || return 1
     filter_keys "$src" > "$tmp"
     n=$(grep -c . "$tmp" 2>/dev/null || true)
-    bad=$(tr -d '\r' < "$src" | grep -vcE '^[[:space:]]*(#|$)' || true)
+    bad=$(plain "$src" | grep -vcE '^[[:space:]]*(#|$)' || true)
     bad=$((bad - n))
     if [ "$n" -eq 0 ]; then
         rm -f "$tmp"
-        say "WARNING: $(basename "$src") on HHSETUP has no usable SSH public key line; nothing installed, file left in place"
+        say "WARNING: no usable SSH public key found; nothing was installed or changed"
         return 1
     fi
     [ "$bad" -gt 0 ] && say "WARNING: ignored $bad line(s) that are not plain public keys (options such as command= are not accepted)"
@@ -92,46 +81,49 @@ remove_src() {
 
 have_keys() { [ -s "$ADMIN_HOME/.ssh/authorized_keys" ]; }
 
-mounted=0
-if [ "${HH_SKIP_MOUNT:-0}" != 1 ]; then
-    dev=$(find_setup_dev) || dev=""
-    if [ -z "$dev" ]; then
-        say "no HHSETUP partition on the boot disk"
-    else
-        mkdir -p "$MNT"
-        if mount -t vfat -o rw,nosuid,nodev,noexec,umask=077 "$dev" "$MNT"; then
-            mounted=1
-        else
-            say "WARNING: could not mount HHSETUP ($dev)"
-        fi
-    fi
-fi
-
 found=0
-if [ "$mounted" = 1 ] || [ "${HH_SKIP_MOUNT:-0}" = 1 ]; then
+if setup_mount rw; then
     for p in "$MNT"/id_* "$MNT"/ssh/id_*; do
         [ -f "$p" ] && grep -q 'PRIVATE KEY-----' "$p" || continue
         found=1
         say "WARNING: $(basename "$p") is a PRIVATE key. It was deleted here and not used. Copy the file ending in .pub instead."
         remove_src "$p"
     done
-    for p in "$MNT/authorized_keys" "$MNT/authorized_keys.txt" \
-        "$MNT/ssh/authorized_keys" "$MNT/ssh/authorized_keys.txt" \
-        "$MNT"/id_*.pub "$MNT"/id_*.pub.txt "$MNT"/ssh/id_*.pub; do
+    all=$(mktemp)
+    for p in "$MNT"/authorized_keys* "$MNT"/ssh/authorized_keys* \
+        "$MNT"/*.[pP][uU][bB] "$MNT"/*.pub.txt "$MNT"/ssh/*.[pP][uU][bB] "$MNT"/ssh/*.pub.txt; do
         [ -f "$p" ] || continue
         found=1
-        if install_keys "$p"; then
-            remove_src "$p"
-        fi
-        break
+        [ -n "$(filter_keys "$p")" ] || say "WARNING: $(basename "$p") has no usable SSH public key; it was left on the drive"
+        plain "$p" >> "$all"
     done
+    if [ -s "$all" ] && install_keys "$all"; then
+        for p in "$MNT"/authorized_keys* "$MNT"/ssh/authorized_keys* \
+            "$MNT"/*.[pP][uU][bB] "$MNT"/*.pub.txt "$MNT"/ssh/*.[pP][uU][bB] "$MNT"/ssh/*.pub.txt; do
+            [ -f "$p" ] && [ -n "$(filter_keys "$p")" ] && remove_src "$p"
+        done
+    fi
+    rm -f "$all"
     if [ "$found" = 1 ]; then
-        { date '+%Y-%m-%d %H:%M'; printf '%s' "$RESULT"; echo "Log in with: ssh $ADMIN@<address of the miner>"; } \
-            | sed 's/$/\r/' > "$MNT/SSH-RESULT.txt" 2>/dev/null || true
+        {
+            date '+%Y-%m-%d %H:%M'
+            printf '%s' "$RESULT"
+            if have_keys; then
+                # At the very first start the miner has no name of its own yet.
+                case "$(cat /etc/hostname 2>/dev/null)" in
+                    hh-*) echo "Log in with: ssh $ADMIN@$(cat /etc/hostname).local (or the address of the miner)" ;;
+                    *) echo "Log in with: ssh $ADMIN@<address of the miner>" ;;
+                esac
+            else
+                echo "No key is installed, so nobody can log in over SSH."
+            fi
+        } | sed 's/$/\r/' > "$MNT/SSH-RESULT.txt" 2>/dev/null || true
         sync
     fi
+    setup_umount
+else
+    say "WARNING: $SETUP_WHY"
 fi
-[ "$mounted" = 1 ] && { umount "$MNT" 2>/dev/null || umount -l "$MNT"; rmdir "$MNT" 2>/dev/null; }
 
 if have_keys; then
     [ "$found" = 0 ] && say "SSH: key-only login for $ADMIN ($(grep -c . "$ADMIN_HOME/.ssh/authorized_keys") key(s) installed)"

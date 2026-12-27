@@ -31,6 +31,7 @@ HH_REQUIRED_KCONFIG = "\
     DW_WATCHDOG=y \
     EXT4_FS=y VFAT_FS=y,m \
     DM_VERITY=y \
+    RTC_DRV_RK808=y PSTORE_RAM=y SOFTLOCKUP_DETECTOR=y \
 "
 do_configure:append:hash-hammer() {
     for want in ${HH_REQUIRED_KCONFIG}; do

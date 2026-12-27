@@ -1,0 +1,10 @@
+[Unit]
+Description=Hash Hammer: status file on HHSETUP, 2 and 15 minutes after the start
+
+[Timer]
+OnBootSec=2min
+OnBootSec=15min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

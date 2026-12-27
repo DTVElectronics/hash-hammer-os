@@ -1,0 +1,7 @@
+[Unit]
+Description=Hash Hammer: status file for the owner on the HHSETUP drive
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hash-hammer/hh-setup-status
+TimeoutStartSec=60

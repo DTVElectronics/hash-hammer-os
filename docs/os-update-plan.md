@@ -3,11 +3,13 @@
 Status: **proposal, needs an owner decision before the first unit ships.**
 Source: the 2026-10-17 review (`13-yocto-os.md`, "Recommended OS update
 architecture"). Nothing here is implemented yet. It is an L-size change.
+Checked and corrected on 2026-12-27 against Yocto 6.0.5 and the first review of a
+running image.
 
 ## Why this has to be decided before the first unit ships
 
-Today the SD card is: Rockchip loader partitions + **one** ext4 root
-(`rootfsA`), and `hash-hammer-growfs` grows `rootfsA` to 100 % of the card
+Today the SD card is: Rockchip loader partitions + the small HHSETUP drive (16 MB,
+FAT) + **one** ext4 root (`rootfsA`), and `hash-hammer-growfs` grows `rootfsA` to 100 % of the card
 on first boot (`hh-growroot`). Configs (`/etc/hash-hammer`), InfluxDB
 (`/var/lib/hash-hammer/influxdb`), app OTA state and logs all live on that
 one root filesystem.
@@ -20,8 +22,9 @@ So:
 - Once a card has been grown to 100 %, adding a second root slot or a
   `/data` partition means reflashing it and losing its state. Every unit
   shipped with the current layout has to be reflashed by hand later.
-- A power cut during an app OTA or a config write can damage the only
-  root filesystem. Root is mounted rw from the cmdline and never fscked.
+- A power cut can damage the only root filesystem. Since 2026-12-27 it is checked
+  and repaired at every start (`ro … fsck.repair=yes`), but there is no second
+  one to fall back to.
 
 ## Target layout
 
@@ -30,13 +33,14 @@ uboot_env, loader2, atf). After them:
 
 | Partition | Size | FS | Mount | Contents |
 |---|---|---|---|---|
+| `hhsetup` | 16 MB | FAT | not mounted | the owner's drop box (exists today) |
 | `rootfsA` | ~1.5 GB fixed | ext4, mounted **ro** | `/` | OS + apps, slot A |
 | `rootfsB` | ~1.5 GB fixed | ext4, mounted **ro** | `/` | OS + apps, slot B |
 | `data` | rest of card, grown on first boot | ext4 | `/data` | all mutable state |
 
-The June image is 849 MB (InfluxDB is 175 MB), so 1.5 GB per slot leaves
-room to grow. Check this after the image diet (distro conf, dropping x11
-libs, perl, nfs, opkg).
+The 2026-12-27 image is about 1.1 GB for the whole card, so 1.5 GB per slot is
+enough but not generous. Decide with the real root size; 2 GB per slot costs
+nothing on a 16 GB card.
 
 `/data` holds everything that must survive an OS update:
 
@@ -56,7 +60,7 @@ step, writes its marker even on failure) with `systemd-repart` growing
 
 ## Update mechanism: RAUC
 
-- Add `meta-rauc`. meta-rockchip already has a working reference in
+- Add `meta-rauc` (branch for Yocto 6.0). meta-rockchip already has a working reference in
   `dynamic-layers/rk-rauc-demo/` (RAUC system.conf with rootfsA/B slots,
   U-Boot boot script, fstab, `rockchip-rauc-bundle.bb`), enabled with
   `RK_RAUC_DEMO`. Start from that, not from scratch.
@@ -65,8 +69,20 @@ step, writes its marker even on failure) with `systemd-repart` growing
   `CONFIG_ENV_IS_IN_MMC` on the existing `uboot_env` partition
   (`MACHINE_FEATURES += "rk-u-boot-env"` gives `u-boot-fw-utils`). This
   replaces extlinux's single fixed `root=PARTLABEL=rootfsA`.
-- Bundles: `verity` format, so only the changed blocks are downloaded and
-  written (adaptive updates), signed by the vendor key.
+- The attempt counters are written at every start, so a power cut can hit that
+  write. The environment must therefore be **redundant**: two copies
+  (`CONFIG_SYS_REDUNDAND_ENVIRONMENT` or its name in the U-Boot in use, and two
+  lines in `fw_env.config`). `uboot_env` is 32 KB: two copies of 16 KB fit, or the
+  second goes to `v_storage`. With one copy, one bad moment loses the boot order.
+- The hardware watchdog has to run **from U-Boot on**. Today systemd starts it, so a
+  kernel that hangs before systemd would never use up its attempts and the old slot
+  would never return. `panic=10` (in the image since 2026-12-27) covers a panic, not
+  a hang.
+- Bundles: `verity` format, signed by the vendor key. That format alone does not
+  save any download. Downloading only what changed needs two more things: the slot
+  images marked `adaptive=block-hash-index` in the bundle manifest, and installing
+  over HTTP(S) streaming from a server that supports range requests. Start without
+  it: a full bundle is a few hundred MB.
 - The bootloader partitions are **never** updated in the field. A bad
   loader write bricks the unit; recovery would need maskrom and a USB cable.
 
@@ -86,7 +102,9 @@ step, writes its marker even on failure) with `systemd-repart` growing
 
 ## Keys and GPLv3 installation information
 
-- Keep the existing ed25519 outer signature on update bundles. Add the RAUC
+- The project moves its release signature from Ed25519 to ECDSA P-384 (decided
+  2026-12-27). RAUC signs with the same kind of key: RAUC 1.15.2 with an Ed25519
+  key fails with the OpenSSL in this Yocto release, P-384 works (tested). RAUC
   keyring: the vendor CA, plus any owner CA certificates the owner drops in
   `/data/trusted-keys.d`. GPLv3 s.6 "Installation Information": the owner
   must be able to install modified software on their unit, so the owner-CA

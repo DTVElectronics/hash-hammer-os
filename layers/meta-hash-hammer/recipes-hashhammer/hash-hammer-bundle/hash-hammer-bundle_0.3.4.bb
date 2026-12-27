@@ -14,14 +14,14 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 # --- Which bundle -----------------------------------------------------------
 # The bundle is produced and signed by the main repo's release tooling
 # (dist/hash-hammer-bundle-<describe>-aarch64-unknown-linux-gnu.tar.gz). It is
-# ~27 MB, so it is NOT committed to git: put it (and its .sha256 sidecar) in
+# ~40 MB, so it is NOT committed to git: put it (and its .sha256 sidecar) in
 #     ${DL_DIR}/hash-hammer-bundle/
 # i.e. <repo>/downloads/hash-hammer-bundle/ with this repo's local.conf.
 # To move to a new release: copy the new tarball there, then update
 # HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
 # hash-hammer-bundle_<describe with - replaced by +>.bb (that sets PV).
-HH_BUNDLE_VERSION = "0.3.1-438-g54d59de"
-HH_BUNDLE_SHA256 = "cfdf39bc23ed8952a0fb2d2eb343dc6f7d7accbdca888b2193a8b73673905cbd"
+HH_BUNDLE_VERSION = "0.3.4"
+HH_BUNDLE_SHA256 = "f0b9fda5e7bb97c239ff5b356ddb8f0bfada5bc301783e0b04bf8b1d50fef73f"
 
 HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
 HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"
@@ -48,6 +48,12 @@ RDEPENDS:${PN} += "libgcc libudev libinput libxkbcommon"
 RDEPENDS:${PN} += "bash coreutils grep ca-certificates"
 # hash-hammer-backup-import finds and mounts the HHSETUP partition.
 RDEPENDS:${PN} += "util-linux-findmnt util-linux-lsblk util-linux-mount util-linux-umount gawk sed"
+# hash-hammer-influx-wal-check: gzip for the checksum, find for empty files.
+RDEPENDS:${PN} += "gzip findutils"
+# Programs the miner and the web UI call: ip, ping, kill.
+RDEPENDS:${PN} += "iproute2-ip iputils-ping procps"
+# The display builds a keyboard map at start (libxkbcommon reads this data).
+RDEPENDS:${PN} += "xkeyboard-config"
 
 inherit systemd
 
@@ -94,7 +100,33 @@ do_configure() {
     [ -n "$want" ] && [ "$got" = "$want" ] \
         || bbfatal "public/ tree hash $got does not match the manifest ($want)"
     bbnote "bundle ${HH_BUNDLE_VERSION}: signature and all manifest hashes OK"
+
+    # A newer bundle may bring helper scripts or units this recipe does not
+    # know. Stop and let a person decide, instead of leaving them out silently
+    # (the InfluxDB power-cut check was missed that way).
+    for f in libexec/*; do
+        case " ${HH_LIBEXEC} ${HH_LIBEXEC_SKIP} " in
+            *" $(basename $f) "*) ;;
+            *) bbfatal "the bundle has a new helper script $f: add it to HH_LIBEXEC or HH_LIBEXEC_SKIP" ;;
+        esac
+    done
+    for f in systemd/*.service systemd/*.timer systemd/*.target; do
+        case " ${HH_UNITS} ${HH_UNITS_SKIP} " in
+            *" $(basename $f) "*) ;;
+            *) bbfatal "the bundle has a new unit $f: add it to HH_UNITS or HH_UNITS_SKIP" ;;
+        esac
+    done
 }
+
+# Helper scripts and units from the bundle: installed / known but left out.
+# Left out are the Debian first-start and factory tools; this OS has its own
+# (hash-hammer-firstboot), partly under the same unit names.
+HH_LIBEXEC = "hash-hammer-poweroff hash-hammer-backup-import hash-hammer-influx-wal-check"
+HH_LIBEXEC_SKIP = "hash-hammer-firstboot hash-hammer-factory-seal hh-stage2-lib.sh"
+HH_UNITS = "hash-hammer.target hash-hammer.service hash-hammer-display.service \
+    hash-hammer-ui.service influxdb3-core.service hash-hammer-backup-import.service \
+    hash-hammer-rollback-boot.service hash-hammer-rollback@.service hash-hammer-rollback@.timer"
+HH_UNITS_SKIP = "hash-hammer-firstboot.service hash-hammer-influx-retention.service"
 
 do_compile[noexec] = "1"
 
@@ -117,15 +149,22 @@ do_install() {
     find ${D}/opt/hash-hammer/bin/public -type d -exec chmod 0755 {} +
     find ${D}/opt/hash-hammer/bin/public -type f -exec chmod 0644 {} +
 
-    install -D -m 0755 ${S}/libexec/hash-hammer-poweroff \
-        ${D}/opt/hash-hammer/libexec/hash-hammer-poweroff
-    # Boot-time import of settings backups (*.hhbackup) from HHSETUP.
-    install -D -m 0755 ${S}/libexec/hash-hammer-backup-import \
-        ${D}/opt/hash-hammer/libexec/hash-hammer-backup-import
+    # Power-off guard, settings import from HHSETUP, InfluxDB power-cut check.
+    install -d ${D}/opt/hash-hammer/libexec
+    for f in ${HH_LIBEXEC}; do
+        install -m 0755 ${S}/libexec/$f ${D}/opt/hash-hammer/libexec/$f
+    done
+
+    # What is installed, for support and for later updates.
+    install -m 0644 ${S}/manifest.json ${D}/opt/hash-hammer/manifest.json
+    # Licence of the font in the web files.
+    install -d ${D}/opt/hash-hammer/licenses
+    cp -R --no-preserve=ownership ${S}/licenses/. ${D}/opt/hash-hammer/licenses/
 
     install -d ${D}${systemd_system_unitdir}
-    install -m 0644 ${S}/systemd/*.service ${S}/systemd/*.timer ${S}/systemd/*.target \
-        ${D}${systemd_system_unitdir}/
+    for f in ${HH_UNITS}; do
+        install -m 0644 ${S}/systemd/$f ${D}${systemd_system_unitdir}/$f
+    done
 
     install -d ${D}${sysconfdir}/udev/rules.d
     install -m 0644 ${S}/udev/*.rules ${D}${sysconfdir}/udev/rules.d/
@@ -137,6 +176,9 @@ do_install() {
     install -d ${D}/var/lib/hash-hammer/influxdb
     install -d ${D}/var/lib/hash-hammer/update-pending
     install -d ${D}/var/lib/hash-hammer/updates
+    # Settings backups hold secrets: only root may read them.
+    install -d -m 0700 ${D}/var/lib/hash-hammer/backups
+    install -d -m 0700 ${D}/var/lib/hash-hammer/restore-pending
 }
 
 # Enabled at image time (systemctl preset/enable offline). The daemon units
@@ -161,8 +203,3 @@ INHIBIT_PACKAGE_STRIP = "1"
 INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
 INHIBIT_SYSROOT_STRIP = "1"
 INSANE_SKIP:${PN} += "already-stripped ldflags"
-
-# Takes over /opt/hash-hammer/bin from the old from-source recipes.
-RPROVIDES:${PN} += "hash-hammer-daemons hash-hammer-ui"
-RREPLACES:${PN} += "hash-hammer-daemons hash-hammer-ui"
-RCONFLICTS:${PN} += "hash-hammer-daemons hash-hammer-ui"

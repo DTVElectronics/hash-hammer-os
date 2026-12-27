@@ -1,58 +1,62 @@
 #!/usr/bin/env bash
-# Fetch the upstream Yocto layers for hash-hammer-os.
+# Fetch the upstream Yocto layers for hash-hammer-os at exact commits.
 #
-# Target Yocto release: wrynose (oe-core master, the active development series),
-# chosen to get the newest rustc for building the hash-hammer Rust + Dioxus
-# stack. The Radxa Zero 3E BSP (radxa/meta-rockchip) is only published for
-# scarthgap, so we clone its scarthgap branch and PORT it onto wrynose
-# (LAYERSERIES_COMPAT bump below, plus recipe fixes carried in meta-hash-hammer).
-set -uo pipefail
+# Base: Yocto 6.0 "wrynose" (LTS, maintained until April 2030).
+#
+# Every layer is pinned to one commit, so the same checkout of this repo
+# always builds the same OS. To update: change a pin below, run this script,
+# do a full build, test the image on a board, then commit the new pin.
+#
+# Usage: layers/clone-all.sh            fetch / move every layer to its pin
+#        layers/clone-all.sh --check    only report layers that are off-pin
+#
+# Safe to run again: a layer already at its pin is left alone, and a layer
+# with local changes is never touched (the script stops instead).
+set -euo pipefail
 cd "$(dirname "$0")"
-log() { echo "[$(date +%H:%M:%S)] $*"; }
 
-clone() {
-  local url="$1" dir="$2" br="$3"
-  rm -rf "$dir"
-  log "CLONE $dir ($br)"
-  git clone --depth 1 --branch "$br" "$url" "$dir" >/dev/null 2>&1 \
-    && log "DONE $dir" || log "FAIL $dir"
-}
+# name                url                                               commit
+LAYERS="
+bitbake              https://git.openembedded.org/bitbake               6e260eb6ab1631607ea414d9ff8ede1155faa5d9
+openembedded-core    https://git.openembedded.org/openembedded-core     85c7220a16f59fa95e741509a02da084691b2e51
+meta-openembedded    https://git.openembedded.org/meta-openembedded     bb4179b4cd0fb7ad7774db3c3cf3e1faac2ce915
+meta-arm             https://git.yoctoproject.org/meta-arm              673e8d7c5dcd14de58092eb73e6ecc5eee5c1735
+meta-rockchip        https://git.yoctoproject.org/meta-rockchip         9d02575bfd9ca5e87c394f593f2bbdbdee914d4e
+"
+# bitbake            tag yocto-6.0.5 (branch 2.18)
+# openembedded-core  wrynose, 2026-12-19: yocto-6.0.5 plus later CVE fixes
+# the others         wrynose branch heads as of 2026-12-27
 
-clone https://git.openembedded.org/bitbake             bitbake             master &
-clone https://git.openembedded.org/openembedded-core   openembedded-core   master &
-clone https://git.openembedded.org/meta-openembedded   meta-openembedded   master &
-clone https://git.yoctoproject.org/meta-arm            meta-arm            master &
-clone https://git.yoctoproject.org/meta-virtualization meta-virtualization master &
-clone https://github.com/radxa/meta-rockchip           meta-rockchip       scarthgap &
-wait
+check_only=0
+[ "${1:-}" = "--check" ] && check_only=1
+off=0
 
-# --- Port meta-rockchip (scarthgap) onto whinlatter ---
-# Declare whinlatter compatibility so bitbake accepts the layer. Recipe-level
-# fixes for the newer Yocto are carried in meta-hash-hammer (higher priority).
-if [ -f meta-rockchip/conf/layer.conf ]; then
-  sed -i 's/^\(LAYERSERIES_COMPAT_rockchip\s*=\s*\).*$/\1"scarthgap wrynose"/' \
-    meta-rockchip/conf/layer.conf
-  log "PORT meta-rockchip LAYERSERIES_COMPAT -> scarthgap wrynose"
+while read -r name url commit; do
+    [ -n "$name" ] || continue
+    if [ ! -e "$name/.git" ]; then
+        if [ "$check_only" = 1 ]; then echo "MISSING $name"; off=1; continue; fi
+        echo "FETCH   $name $commit"
+        git init -q "$name"
+        git -C "$name" remote add origin "$url"
+    fi
+    if [ "$(git -C "$name" rev-parse -q --verify HEAD 2>/dev/null || true)" = "$commit" ]; then
+        # The bitbake symlink that ./setup creates in openembedded-core is ours.
+        dirty=$(git -C "$name" status --porcelain | grep -v '^?? bitbake$' || true)
+        if [ -n "$dirty" ]; then echo "CHANGED $name (local changes)"; off=1; else echo "OK      $name $commit"; fi
+        continue
+    fi
+    if [ "$check_only" = 1 ]; then echo "OFF-PIN $name"; off=1; continue; fi
+    if git -C "$name" rev-parse -q --verify HEAD >/dev/null 2>&1 \
+        && ! git -C "$name" diff-index --quiet HEAD --; then
+        echo "ERROR: layers/$name has local changes; commit or remove them first" >&2
+        exit 1
+    fi
+    [ "$(git -C "$name" remote get-url origin)" = "$url" ] || git -C "$name" remote set-url origin "$url"
+    git -C "$name" fetch -q --depth 1 origin "$commit"
+    git -C "$name" checkout -q --detach "$commit"
+    echo "PINNED  $name $commit"
+done <<EOF
+$LAYERS
+EOF
 
-  # oe-core master dropped the plain `mesa` recipe (only mesa-gl remains), so
-  # meta-rockchip's mesa_%.bbappend dangles and parsing fails. It only adds
-  # panfrost/kmsro GPU PACKAGECONFIG, irrelevant to a cmdline image — drop it.
-  rm -f meta-rockchip/recipes-graphics/mesa/mesa_%.bbappend
-  log "PORT removed dangling mesa_%.bbappend"
-
-  # wrynose requires layer wic/wks files under files/wic (WKS_SEARCH_PATH +
-  # sanity check). meta-rockchip keeps rockchip.wks in wic/ at the layer root.
-  if [ -d meta-rockchip/wic ] && [ ! -d meta-rockchip/files/wic ]; then
-    mkdir -p meta-rockchip/files
-    mv meta-rockchip/wic meta-rockchip/files/wic
-    log "PORT moved meta-rockchip/wic -> files/wic"
-  fi
-
-  # oe-core master sets a correct default S; recipes that still hardcode
-  # S = "${WORKDIR}/git" now fail do_qa_unpack (the dir moved under sources/).
-  # Drop those assignments so the default applies (rkbin recipes).
-  find meta-rockchip -name '*.bb' -exec sed -i '/^S = "${WORKDIR}\/git"/d' {} +
-  log "PORT removed hardcoded S = \${WORKDIR}/git assignments"
-fi
-
-log "ALL CLONES FINISHED"
+exit "$off"

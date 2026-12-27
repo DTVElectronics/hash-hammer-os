@@ -29,10 +29,7 @@ LICENSE_CREATE_PACKAGE = "1"
 #   bundle tarball, which is NOT the corresponding source. Ship the main
 #   repo's source at the bundle's commit (its version string ends in
 #   -g<commit>) plus its Cargo.lock crates with each release.
-# - influxdb3 lets cargo download crates during do_compile (do_compile[network] = "1"), so the archiver
-#   and create-spdx only see the top-level tarball/git tree, not the ~1000
-#   crates (MIT/Apache/BSD/ISC/MPL-2.0/...). Fix by vendoring (crates://
-#   SRC_URI via cargo-update-recipe-crates, or a cargo-vendor tarball per
-#   release) and a third-party notice file (cargo-about).
+# - influxdb3 is InfluxData's official binary (Apache-2.0 or MIT, no source
+#   duty), but its ~1000 crates are not listed in the SPDX file.
 # - rockchip-rkbin (TPL/BL31 blobs): check its redistribution terms before
 #   shipping images.

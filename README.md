@@ -10,7 +10,8 @@ image with the kernel, the miner software and its database.
 | U-Boot | 2026.01 |
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
-**State:** builds; not started on real hardware yet. See
+**State:** builds and starts in an emulator (first start, restart, power cuts); not
+started on real hardware yet. See
 `docs/os-update-plan.md` for what is still missing before cards are shipped.
 
 ## Build
@@ -35,6 +36,10 @@ Write it to a card with balenaEtcher, or:
 ```bash
 bmaptool copy hash-hammer-image-hash-hammer.rootfs.wic /dev/sdX
 ```
+
+For the first start on a board, `./build.sh hash-hammer-image-bringup` also makes an
+image with a root shell on the serial console. It is for the workbench only; never
+give it to an owner.
 
 Don't edit recipes while a build runs. Keep `downloads/` and a second copy of it:
 some sources disappear from the internet.

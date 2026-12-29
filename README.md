@@ -10,8 +10,8 @@ image with the kernel, the miner software and its database.
 | U-Boot | 2026.01 |
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
-**State:** builds and starts in an emulator (first start, restart, power cuts); not
-started on real hardware yet. See
+**State:** first start on a real board on 2026-12-29 (network, front panel, chip
+line, pool); before that tested in an emulator (restart, power cuts). See
 `docs/os-update-plan.md` for what is still missing before cards are shipped.
 
 ## Build

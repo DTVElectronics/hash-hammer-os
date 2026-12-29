@@ -21,15 +21,12 @@
  *    number is the registration order of the gpio0..gpio4 banks; it is
  *    expected to still be gpiochip3 == GPIO3, but check with `gpiodetect`
  *    (a PMIC gpiochip registering early would shift the numbering).
- *  - The panel node mirrors the overlay running on the fleet, including the
- *    quirk that reset-gpios (GPIO4_C5) is also SPI3 MISO in spi3m1_pins and
- *    cs-gpio (GPIO4_C6) is also the SPI3 CS0 function: the Rockchip GPIO
- *    driver re-muxes a pin to GPIO when it is requested, which is what makes
- *    this work on the BSP kernel. Confirm /dev/fb0 appears, the image is
- *    the right way up (rotate=180 here AND SLINT_KMS_ROTATION=180 in the
- *    display unit, as on the fleet) and that our logo shows during the start.
- *    HDMI cannot take fb0 first: the panel driver is built in, rockchipdrm is
- *    a module.
+ *  - The panel node follows the overlay running on the fleet, without its
+ *    cs-gpio (see there). Works on a board since 2026-12-29. reset-gpios
+ *    (GPIO4_C5) is also SPI3 MISO in spi3m1_pins: the Rockchip GPIO driver
+ *    re-muxes a pin to GPIO when it is requested, and nothing is read from
+ *    the panel. HDMI cannot take fb0 first: the panel driver is built in,
+ *    rockchipdrm is a module.
  *  - uart4 works without DMA (rk356x-base.dtsi names no channels), so the
  *    processor has to fetch every few bytes in time. At 3125000 baud look at
  *    "oe:" (bytes lost) in /proc/tty/driver/serial, or "Missed bytes" on the
@@ -90,7 +87,12 @@
 		regwidth = <8>;
 		width = <240>;
 		height = <320>;
-		cs-gpio = <&gpio4 RK_PC6 GPIO_ACTIVE_HIGH>;
+		/*
+		 * No cs-gpio, unlike the Radxa overlay: fbtft would take the pin
+		 * from the SPI controller and hold it high, which means "not
+		 * selected", so the panel stayed black. Radxa's kernel seems to hide
+		 * that by setting the pins again for high speed.
+		 */
 		dc-gpios = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
 		reset-gpios = <&gpio4 RK_PC5 GPIO_ACTIVE_LOW>;
 		debug = <0>;

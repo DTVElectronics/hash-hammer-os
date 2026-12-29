@@ -11,8 +11,8 @@ image with the kernel, the miner software and its database.
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
 **State:** first start on a real board on 2026-12-29 (network, front panel, chip
-line, pool); before that tested in an emulator (restart, power cuts). See
-`docs/os-update-plan.md` for what is still missing before cards are shipped.
+line, pool). Since then the card has two systems and is updated as a whole; that is
+tested in the emulator, not yet on a board. See `docs/os-update.md`.
 
 ## Build
 
@@ -22,8 +22,9 @@ chrpath rpcsvc-proto cpio wget lz4 zstd file gcc make patch`, and the locale
 `en_US.UTF-8`.
 
 ```bash
-layers/clone-all.sh        # fetches every layer at its pinned commit
-./build.sh                 # hours the first time, minutes later
+layers/clone-all.sh             # fetches every layer at its pinned commit
+scripts/make-dev-keys.sh        # once: keys for signing test updates
+./build.sh hash-hammer-update   # hours the first time, minutes later
 ```
 
 The signed Hash Hammer bundle is not downloaded by the build: copy
@@ -35,7 +36,9 @@ The images are in `build/hash-hammer/tmp/deploy/images/hash-hammer/`:
 
 - `hash-hammer-image-hash-hammer.rootfs.wic.xz` and its `.sha256sum`: give this one to
   others. balenaEtcher and Raspberry Pi Imager write it as it is.
-- the same without `.xz`, for `bmaptool copy <image>.wic /dev/sdX` (faster).
+- `hash-hammer-update-hash-hammer.raucb`: the same system as an update file for a miner
+  that runs already (`docs/os-update.md`).
+- the image without `.xz`, for `bmaptool copy <image>.wic /dev/sdX` (faster).
 
 For the first start on a board, `./build.sh hash-hammer-image-bringup` also makes an
 image with a root shell on the serial console. It is for the workbench only; never
@@ -55,7 +58,10 @@ missing (`HH_REQUIRED_KCONFIG` in the kernel recipe).
 
 - `layers/meta-hash-hammer/`: everything that is ours; the other layers are fetched.
 - `layers/meta-hash-hammer/files/wic/hash-hammer.wks`: the layout of the card.
-- `recipes-hashhammer/hash-hammer-firstboot`, `-growfs`: what happens at the first start.
+- `recipes-bsp/u-boot`, `recipes-core/hash-hammer-ab`, `recipes-core/rauc`: the two
+  systems on the card, the data partition, updates.
+- `recipes-hashhammer/hash-hammer-firstboot`: name, identity and database key at the
+  first start.
 - `recipes-core/hash-hammer-ssh`: login with a key from the HHSETUP drive, and
   `MINER-STATUS.txt`, which the miner writes there 2 and 15 minutes after a start
   (address, does the miner run, last error).

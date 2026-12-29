@@ -1,0 +1,56 @@
+#!/bin/sh
+# hh-os-update: update Hash Hammer OS as a whole.
+set -u
+. /usr/libexec/hash-hammer-os/hh-os-lib.sh
+
+usage() {
+    cat <<'TXT'
+hh-os-update status               which system runs, what became of the last update
+hh-os-update install FILE         check and install an update (.raucb) next to the
+                                  running system; the miner goes on mining
+hh-os-update install FILE --restart   ... and restart into it
+hh-os-update go-back              restart into the other (previous) system
+
+A new system is kept only if the miner works with it. If not, the miner restarts
+with the old system by itself. Settings and statistics are used by both.
+TXT
+    exit "${1:-0}"
+}
+
+[ "$(id -u)" = 0 ] || { echo "Please run: sudo hh-os-update $*" >&2; exit 1; }
+slot=$(booted_slot)
+other=$(other_slot "$slot")
+
+case "${1:-status}" in
+    status)
+        . /etc/os-release
+        echo "Running:      system ${slot:-?}, $PRETTY_NAME, build $BUILD_ID"
+        trial=$(env_get hh_trial)
+        if [ "$trial" = "$slot" ]; then echo "              NEW, not confirmed yet (the miner has to run well first)"
+        elif [ -n "$trial" ]; then echo "Next restart: the new system in $trial"; fi
+        echo "Start order:  $(env_get BOOT_ORDER); tries left: A $(env_get BOOT_A_LEFT), B $(env_get BOOT_B_LEFT)"
+        [ -e /run/hash-hammer-os/no-data ] && echo "SD CARD:      $(cat /run/hash-hammer-os/no-data)"
+        [ -f $RESULT ] && { echo "Last update:"; sed 's/^/    /' $RESULT; }
+        exit 0 ;;
+    install)
+        [ -f "${2:-}" ] || { echo "No such file: ${2:-}" >&2; usage 1; }
+        file=$(readlink -f "$2")
+        rauc install "$file" || {
+            # Nothing was switched: forget the trial.
+            [ "$(env_get hh_trial)" != "$other" ] || [ "$(first_slot)" = "$other" ] || fw_setenv hh_trial
+            echo "NOT installed. The miner goes on with the system it has." >&2
+            exit 1
+        }
+        if [ "${3:-}" = --restart ]; then echo "Installed. Restarting."; systemctl reboot
+        else echo "Installed. It starts at the next restart (sudo reboot)."; fi ;;
+    go-back)
+        [ "$(env_get hh_trial)" != "$other" ] || { echo "A new system waits for its first start; restart instead." >&2; exit 1; }
+        dumpe2fs -h "/dev/disk/by-partlabel/rootfs$other" >/dev/null 2>&1 \
+            || { echo "There is no other system on the card." >&2; exit 1; }
+        fw_setenv hh_trial
+        rauc status mark-active other \
+            && write_result result=went-back "running=$(os_build)" "reason=The owner went back to the previous system." \
+            && echo "Restarting with system $other." && systemctl reboot ;;
+    -h|--help|help) usage ;;
+    *) usage 1 ;;
+esac

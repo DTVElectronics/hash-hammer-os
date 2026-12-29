@@ -32,12 +32,17 @@ status() {
         journalctl -u hash-hammer.service -n 60 -o cat --no-pager 2>/dev/null \
             | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'ERROR|error|panicked' | tail -n 1 | cut -c1-300 | sed 's/^/           /'
     fi
-    size=$(df -h / | awk 'NR == 2 { print $2 }')
-    if [ -e /var/lib/hash-hammer/.rootfs-grown ]; then
-        echo "SD card:   the whole card is used ($size)"
+    if [ -e /run/hash-hammer-os/no-data ]; then
+        echo "SD card:   CANNOT BE USED: $(cat /run/hash-hammer-os/no-data)."
+        echo "           The miner stays off. Please write the image to a new card."
     else
-        echo "SD card:   only $size is used, enlarging FAILED. It is tried again at the next start."
+        echo "SD card:   $(df -h /data | awk 'NR == 2 { print $4 " of " $2 " free for settings and statistics" }')"
+        [ ! -e /run/hash-hammer-os/data-repaired ] || echo "           It had errors at this start and was repaired."
     fi
+    case "$(sed -n 's/^result=//p' /data/os/last-update 2>/dev/null)" in
+        failed) echo "Update:    FAILED, the miner went back. $(sed -n 's/^reason=//p' /data/os/last-update)" ;;
+        interrupted) echo "Update:    was interrupted, please install it again." ;;
+    esac
     if ls /var/lib/systemd/pstore/* >/dev/null 2>&1; then
         echo "Crash:     the system crashed before; details are in /var/lib/systemd/pstore"
     fi

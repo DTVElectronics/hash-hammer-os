@@ -1,0 +1,21 @@
+From: Daniel Warloch <dan.warloch@gmail.com>
+Subject: [PATCH] watchdog: designware: accept a clock driver without enable()
+
+The clock driver of the RK3568 family has no enable operation, so clk_enable()
+returns -ENOSYS and the watchdog never started. The clock runs after a reset.
+Other drivers (and clk_enable_bulk) treat -ENOSYS as "nothing to do" too.
+
+Upstream-Status: Pending
+Signed-off-by: Daniel Warloch <dan.warloch@gmail.com>
+---
+--- a/drivers/watchdog/designware_wdt.c
++++ b/drivers/watchdog/designware_wdt.c
+@@ -127,7 +127,7 @@ static int designware_wdt_probe(struct udevice *dev)
+ 		return ret;
+ 
+ 	ret = clk_enable(&clk);
+-	if (ret)
++	if (ret && ret != -ENOSYS)
+ 		return ret;
+ 
+ 	priv->clk_khz = clk_get_rate(&clk) / 1000;

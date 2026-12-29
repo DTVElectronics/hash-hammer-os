@@ -1,0 +1,82 @@
+#!/bin/sh
+# hh-os-confirm: tells the boot loader that this system is good.
+#
+# The boot loader takes one try away at every start (BOOT_A_LEFT / BOOT_B_LEFT) and
+# uses the other system when none is left. A system that has been confirmed before
+# gets its tries back as soon as it is up: a hash board that fails must never bring
+# back an old system. A NEW system (hh_trial, written before an update is installed)
+# has to show first that the miner works: the web page answers and the miner is
+# healthy, 90 seconds without a break. If that does not happen in 15 minutes, it is
+# given up and the miner restarts with the old one.
+#
+# It never has to be better than before the update: with a board fault before, the
+# miner only has to answer; if it did not even answer, the web page is enough.
+set -u
+. "${HH_OS_LIB:-/usr/libexec/hash-hammer-os/hh-os-lib.sh}"
+STEADY=${HH_CONFIRM_STEADY:-90}
+LIMIT=${HH_CONFIRM_LIMIT:-900}
+
+slot=$(booted_slot)
+[ -n "$slot" ] || { echo "not started by the A/B boot loader, nothing to do"; exit 0; }
+other=$(other_slot "$slot")
+trial=$(env_get hh_trial)
+
+good() {
+    rauc status mark-good booted || { fw_setenv "BOOT_${slot}_LEFT" 3; echo "rauc did not answer, counter set directly"; }
+}
+
+if [ "$trial" != "$slot" ]; then
+    good
+    if [ "$trial" = failed ]; then
+        echo "the update did not work, system $slot runs again"
+        fw_setenv hh_trial
+    elif [ -n "$trial" ]; then
+        if [ "$(first_slot)" = "$other" ]; then
+            write_result result=failed "running=$(os_build)" "reason=The new system did not start."
+            echo "the new system $other did not start; system $slot runs again"
+            rauc status mark-bad other
+        else
+            write_result result=interrupted "running=$(os_build)" "reason=The installation was interrupted."
+            echo "an installation was interrupted"
+        fi
+        fw_setenv hh_trial
+    fi
+    exit 0
+fi
+
+before=$(cat $OS/health-before 2>/dev/null)
+echo "new system $(os_build) in $slot: watching the miner (before the update: ${before:-unknown})"
+start=$(cut -d. -f1 /proc/uptime)
+since=
+said=
+while :; do
+    now=$(cut -d. -f1 /proc/uptime)
+    health=$(miner_health)
+    fine=no
+    case "$health:$before" in
+        ok:*|bad*:bad*|*:none|*:starting) fine=yes ;;
+    esac
+    [ -e /run/hash-hammer-os/no-data ] && { fine=no; health="no data partition"; }
+    if [ $fine = yes ] && ! web_page_answers; then fine=no; health="web page does not answer"; fi
+    [ "$health" = "$said" ] || { echo "miner: $health"; said=$health; }
+    if [ $fine = yes ]; then
+        since=${since:-$now}
+        if [ $((now - since)) -ge "$STEADY" ]; then
+            good
+            fw_setenv hh_trial
+            write_result result=ok "running=$(os_build)"
+            echo "the new system works and stays"
+            exit 0
+        fi
+    else
+        since=
+        if [ $((now - start)) -ge "$LIMIT" ]; then break; fi
+    fi
+    sleep 5
+done
+
+echo "the new system does not work ($health): back to system $other"
+write_result result=failed "gave_up=$(os_build)" "reason=The miner did not work with the new system: $health"
+fw_setenv hh_trial failed
+rauc status mark-bad booted
+systemctl reboot

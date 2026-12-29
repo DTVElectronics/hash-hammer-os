@@ -16,5 +16,8 @@
 /src/
 layers/meta-hash-hammer/recipes-hashhammer/**/files/*.tar.zst
 
+# Keys for signing development updates (scripts/make-dev-keys.sh)
+/dev-keys/
+
 # Finished images copied out of build/
 /images-*/

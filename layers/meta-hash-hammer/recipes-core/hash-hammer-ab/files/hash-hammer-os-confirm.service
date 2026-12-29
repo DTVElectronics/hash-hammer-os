@@ -1,0 +1,13 @@
+[Unit]
+Description=Hash Hammer OS: confirm this system to the boot loader
+ConditionKernelCommandLine=rauc.slot
+Wants=dbus.socket
+After=basic.target dbus.socket
+
+[Service]
+# Not oneshot: a new system is watched for some minutes, nothing waits for that.
+Type=exec
+ExecStart=/usr/libexec/hash-hammer-os/hh-os-confirm
+
+[Install]
+WantedBy=multi-user.target

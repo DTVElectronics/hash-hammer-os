@@ -1,0 +1,111 @@
+# System updates (A/B)
+
+The card holds two complete systems. One runs, the other one takes the next update.
+If the new system does not work, the miner goes back to the old one by itself.
+Settings, statistics and logs are on a partition of their own that both use.
+
+## The card
+
+| Partition | Size | Contents |
+|---|---|---|
+| loader partitions | 16 MB | U-Boot, as in meta-rockchip; `uboot_env` holds the start counters, twice |
+| `hhsetup` | 16 MB, FAT | the owner's setup drive |
+| `rootfsA` | 2 GB, ext4 | a system: Linux and the Hash Hammer programs. Never written while it runs |
+| `rootfsB` | 2 GB, ext4 | the other system |
+| `data` | the rest | settings, statistics, logs, identity, SSH keys |
+
+The image file has `rootfsA` only. The first start (`hh-preinit`) gives it its full
+size and makes `rootfsB` and `data`. It needs a card of 8 GB or more.
+
+Cards written before 2026-12-29 have one large partition and cannot be converted:
+save the settings (web page, Backup), write the new image, restore.
+
+## Install an update
+
+```bash
+scp update.raucb hhadmin@<address>:
+ssh hhadmin@<address> sudo hh-os-update install update.raucb --restart
+ssh hhadmin@<address> sudo hh-os-update status    # what became of it
+ssh hhadmin@<address> sudo hh-os-update go-back   # restart into the other system
+```
+
+The miner goes on mining while the file is checked and copied; it stops only for the
+restart. The file is refused when the signature is not ours, when it is for another
+board, or when a single block is damaged (all of it is read before anything is
+written).
+
+## What decides whether a new system stays
+
+1. The boot loader (`recipes-bsp/u-boot/files/hash-hammer.env`) takes one try away at
+   each start: 3 for a new system, 6 for a confirmed one. No tries left: the other
+   system starts. This covers a missing or broken kernel, crashes and, with the
+   hardware watchdog that the boot loader starts, hangs.
+2. `hh-os-confirm` watches a **new** system: the web page answers and the miner is
+   healthy, 90 seconds without a break, within 15 minutes. Then it is confirmed. If
+   not, the miner restarts with the old system.
+3. The new system never has to be better than the old one was: with a board fault
+   before the update, the miner only has to answer.
+4. A **confirmed** system is confirmed again at every start as soon as it is up. A
+   hash board that fails later never brings back an old system.
+
+`MINER-STATUS.txt` on the setup drive says when an update failed.
+
+## What belongs to the system and what to the owner
+
+`hh-preinit` lays the owner's files over the read-only system (overlayfs, under
+`/data/os`): `/etc`, `/var`, `/home`, `/root`, `/configs`.
+
+- After a change of the system, files in `/etc` that the system brings itself are the
+  system's again; changed ones are kept in `/data/os/etc-replaced`. Never touched:
+  `/etc/hash-hammer`, the name, the identity, the time zone, and every file the owner
+  added.
+- Hash Hammer programs updated from the web page stay with the system they were
+  installed on. A new system brings its own. So a system release must have the newest
+  programs in it.
+- The numbers of the system users are fixed (`HH_USER_IDS` in the image recipe): files
+  on `data` keep the number, not the name.
+- Settings are shared. An older system may have to read settings a newer one wrote.
+
+If `data` cannot be used even after a repair, or comes out of the repair without the
+settings, the system runs in memory and the miner stays **off**: it would mine with
+default settings, for the default payout address. The web page still works; the card
+needs a new image, better a new card.
+`MINER-STATUS.txt` says so.
+
+## Keys
+
+An update file is signed with ECDSA P-384 (RAUC, CMS). The miner trusts one authority,
+`ca.cert.pem`, which is built into the image.
+
+- **Development:** `scripts/make-dev-keys.sh` makes an authority and a key in
+  `dev-keys/` (not in git). The build warns that such an image must not be given to an
+  owner.
+- **Release (not done yet):** an authority certificate for the owner's release key and
+  a signing certificate; the private key stays offline. Point `HH_OS_KEYS`,
+  `RAUC_KEY_FILE` and `RAUC_CERT_FILE` in `local.conf` to them. Changing the authority
+  later needs one update signed by the old one.
+
+The boot loader partitions are never updated in the field: a failed write there
+would need a USB cable and a PC. So a system brings its own kernel line and device
+tree (`/boot/hh-boot.env`), and the boot loader only counts and loads.
+
+## Build and test
+
+`./build.sh hash-hammer-update` makes the image and
+`hash-hammer-update-hash-hammer.raucb`, with the same system in both.
+
+Tested in the emulator (2026-12-29) with the boot logic above: first start, updates in
+both directions, missing kernel, crash at start, broken web page, wrong signature, wrong
+board, damaged file, power cuts in the first start, during the installation and in the
+first start of a new system, damaged counters, partition table and data partition.
+
+Still to do on a real miner: the same update there, the watchdog (stop the kernel and
+see the restart), and power cuts.
+
+## Later
+
+- An "operating system" entry on the web page's update page (`hash-hammer-update-server`).
+- Reading the update straight from a web server, and only the changed parts of it
+  (RAUC can do both; the kernel is ready for the first).
+- Factory reset: empty `data` and restart; both systems stay.
+- The owner's own authority, so that owners can install changed systems (GPLv3).

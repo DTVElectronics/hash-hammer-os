@@ -1,5 +1,5 @@
 # Hash Hammer SD card layout: meta-rockchip's rockchip.wks (loader
-# partitions unchanged) plus a small FAT "HHSETUP" partition before rootfsA.
+# partitions unchanged) plus a small FAT "HHSETUP" partition and the first system.
 #
 # HHSETUP is the owner's provisioning drop box: it shows up as a normal USB
 # drive on Windows/macOS/Linux when the card is in a PC. Before booting, copy
@@ -8,9 +8,10 @@
 # then deletes it from HHSETUP. Nothing mounts HHSETUP permanently. The image
 # puts one file there, README.txt (IMAGE_BOOT_FILES in the machine config).
 #
-# rootfsA stays the LAST partition so hh-growroot can grow it to the card
-# (it finds its partition number at runtime; it is now 10, was 9). U-Boot
-# finds /boot/extlinux/extlinux.conf on rootfsA (the --active one).
+# rootfsA is the LAST partition here and only as large as its content, to keep the
+# image small. At the first start hh-preinit makes it 2 GB and adds rootfsB (2 GB)
+# and data (the rest of the card) after it. uboot_env holds the start counters of
+# the two systems, twice; the empty file clears those of an older installation.
 #
 #   Partition   Start Sector    Number of Sectors
 #   loader1     64              7104        (idbloader / U-Boot SPL)
@@ -28,12 +29,12 @@ part loader1   --offset 64s    --fixed-size 3552K --fstype=none --part-name load
 part v_storage --offset 7168s  --fixed-size 256K  --fstype=none --part-name v_storage
 part reserved  --offset 7680s  --fixed-size 192K  --fstype=none --part-name reserved
 part reserved1 --offset 8064s  --fixed-size 32K   --fstype=none --part-name reserved1
-part uboot_env --offset 8128s  --fixed-size 32K   --fstype=none --part-name uboot_env ${RK_UBOOT_ENV}
+part uboot_env --offset 8128s  --fixed-size 32K   --fstype=none --part-name uboot_env --source rawcopy --sourceparams="file=hh-uboot-env-empty.bin"
 part reserved2 --offset 8192s  --fixed-size 4096K --fstype=none --part-name reserved2
 part loader2   --offset 16384s --fixed-size 4096K --fstype=none --part-name loader2   --source rawcopy --sourceparams="file=u-boot.${UBOOT_SUFFIX}"
 part atf       --offset 24576s --fixed-size 4096K --fstype=none --part-name atf
 # Microsoft basic data type so Windows/macOS mount it.
 part hhsetup   --source bootimg_partition --offset 32768s --fixed-size 16M   --fstype=vfat --label HHSETUP --part-name hhsetup --part-type EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
-part /         --label rootfsA --active           --fstype=ext4 --part-name rootfsA   --source rootfs  --part-type ${ROOT_DPS}
+part --active --part-name rootfsA --source rawcopy --sourceparams="file=${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.ext4" --part-type ${ROOT_DPS}
 
 bootloader --ptable gpt

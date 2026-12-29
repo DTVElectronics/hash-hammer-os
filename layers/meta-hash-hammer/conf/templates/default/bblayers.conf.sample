@@ -15,5 +15,6 @@ BBLAYERS ?= " \
   ##OEROOT##/../meta-arm/meta-arm-toolchain \
   ##OEROOT##/../meta-arm/meta-arm \
   ##OEROOT##/../meta-rockchip \
+  ##OEROOT##/../meta-rauc \
   ##OEROOT##/../meta-hash-hammer \
   "

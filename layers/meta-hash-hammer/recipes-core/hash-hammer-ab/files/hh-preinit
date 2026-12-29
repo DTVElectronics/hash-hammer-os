@@ -1,0 +1,226 @@
+#!/bin/sh
+# hh-preinit: the first program of Hash Hammer OS (init=/usr/sbin/hh-preinit in
+# /boot/hh-boot.env). It prepares the card, puts the owner's data over the read-only
+# system, then starts systemd.
+#
+#   rootfsA, rootfsB  the two systems, 2 GB each, never written while they run
+#   data              the rest of the card, for both: settings, statistics, logs
+#
+# The card image has rootfsA only. rootfsB and data are made at the first start.
+# Only a partition named "data-new" is ever formatted; it is renamed to "data" when
+# that is done. So data is never lost here, whatever goes wrong.
+#
+# On /data:
+#   os/overlay/{etc,var,home,root,configs}  what differs from the system
+#   os/app/<build>   miner software installed on top of one system (web page updates)
+#   os/etc-replaced  changed system files that an update put back
+#   os/made          there since the partition was formatted
+#   rauc             notes of the system updater
+#
+# Without a usable data partition the system still starts, on memory only, so that
+# the owner can see what is wrong; the miner then stays off, because it would run
+# with default settings (/run/hash-hammer-os/no-data holds the reason).
+#
+# This is process 1: if it ends, the kernel restarts the miner.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+SLOT_SECTORS=4194304    # 2 GiB
+STATE=/run/hash-hammer-os
+OS=/data/os
+WHY=
+NEW_TABLE=
+
+say() { echo "<5>hh-preinit: $*" > /dev/kmsg; }
+
+mount -t proc -o nosuid,noexec,nodev proc /proc
+mount -t sysfs -o nosuid,noexec,nodev sysfs /sys
+mount -t tmpfs -o mode=0755,nosuid,nodev,strictatime tmpfs /run
+mkdir -p $STATE
+
+# The partition named $1 on the card we started from: /dev/mmcblk0p11. The kernel
+# knows the names of the partitions it found at the start, not of those added now:
+# for these look into the table.
+part() {
+    for u in "$DISK_SYS"/*/uevent; do
+        grep -qx "PARTNAME=$1" "$u" 2>/dev/null && { echo "/dev/$(basename "$(dirname "$u")")"; return 0; }
+    done
+    [ -n "$NEW_TABLE" ] || return 1
+    dev=$(sfdisk --dump "$DISK" 2>/dev/null | sed -n "s/^\([^ ]*\) *:.*name=\"$1\".*/\1/p")
+    [ -n "$dev" ] && [ -b "$dev" ] && echo "$dev"
+}
+
+# Add rootfsB and data-new and give rootfsA its full size, in one write of the
+# table. sfdisk writes the copy at the end of the card first, so one of the two
+# tables is complete at any time ("gpt" on the kernel line lets Linux use the copy).
+make_partitions() {
+    sfdisk --dump "$DISK" > $STATE/table || return 1
+    start=$(sed -n 's/.*start= *\([0-9]*\),.*name="rootfsA".*/\1/p' $STATE/table)
+    type=$(sed -n 's/.*type=\([^,]*\),.*name="rootfsA".*/\1/p' $STATE/table)
+    [ -n "$start" ] && [ -n "$type" ] || { say "no rootfsA in the partition table"; return 1; }
+    b=$((start + SLOT_SECTORS))
+    d=$((b + SLOT_SECTORS))
+    {
+        sed -e '/^last-lba:/d' -e "/name=\"rootfsA\"/s/size= *[0-9]*/size=$SLOT_SECTORS/" $STATE/table
+        echo "start=$b, size=$SLOT_SECTORS, type=$type, name=\"rootfsB\""
+        echo "start=$d, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"data-new\""
+    } > $STATE/table.new
+    sfdisk --quiet --no-reread --no-tell-kernel --wipe never --wipe-partitions never \
+        "$DISK" < $STATE/table.new || return 1
+    sync
+    NEW_TABLE=1
+    partx --update "$DISK" || partx --add "$DISK"
+    part rootfsB > /dev/null && part data-new > /dev/null
+}
+
+make_data() {
+    new=$(part data-new) || return 1
+    say "first start: formatting $new for settings and statistics"
+    mkdir -p $STATE/seed/os && echo "$BUILD" > $STATE/seed/os/made || return 1
+    mkfs.ext4 -q -F -L data -m 1 -E nodiscard -d $STATE/seed "$new" || return 1
+    sync
+    num=$(cat "/sys/class/block/$(basename "$new")/partition")
+    sfdisk --quiet --no-reread --no-tell-kernel --part-label "$DISK" "$num" data || return 1
+    sync
+    # Look at everything at every 30th start, for cards that wear out.
+    tune2fs -c 30 "$new" > /dev/null
+    DATA=$new
+}
+
+mount_data() {
+    e2fsck -p "$DATA" > $STATE/fsck 2>&1
+    rc=$?
+    if [ $rc -ge 4 ]; then
+        say "the data partition has errors, repairing: $(tail -n 1 $STATE/fsck)"
+        e2fsck -f -y "$DATA" > $STATE/fsck 2>&1
+        rc=$?
+        [ $rc -lt 4 ] || { say "repair failed ($rc): $(tail -n 1 $STATE/fsck)"; return 1; }
+        : > $STATE/data-repaired
+    fi
+    # nodelalloc: without it a power cut can leave new files with their size but
+    # full of zeros when the program did not flush them. InfluxDB does not, and then
+    # never starts again. commit=30, noatime: fewer writes to the card.
+    mount -t ext4 -o noatime,nodelalloc,commit=30 "$DATA" /data
+}
+
+# A badly damaged partition can come out of the repair readable but without its
+# folders. It must not pass for a new one: the miner would run with default settings
+# and mine for the default payout address.
+data_complete() {
+    [ -e $OS/made ] || return 1
+    [ -e $OS/etc-build ] || return 0        # the first start did not get further
+    for d in etc var home root configs; do
+        [ -d "$OS/overlay/$d/upper" ] || return 1
+    done
+}
+
+no_data() {
+    say "NO DATA PARTITION: $1. Running on memory, the miner stays off."
+    echo "$1" > $STATE/no-data
+    mountpoint -q /data || mount -t tmpfs -o mode=0755,size=25% tmpfs /data
+}
+
+# overlay DIR UPPER WORK REDIRECT: writes to DIR go to UPPER.
+overlay() {
+    if [ ! -d "$2" ]; then
+        mkdir -p "$2.new" && chmod --reference="$1" "$2.new" && chown --reference="$1" "$2.new" \
+            && mv "$2.new" "$2" || return 1
+    fi
+    for try in 1 2; do
+        mkdir -p "$3"
+        mount -t overlay -o "noatime,lowerdir=$1,upperdir=$2,workdir=$3,index=off,metacopy=off,xino=off,redirect_dir=$4" \
+            overlay "$1" && return 0
+        rm -rf "${3:?}/work"     # scratch space only; can be damaged after a power cut
+    done
+    return 1
+}
+
+# Another system than last time (update, or back to the old one): files in /etc
+# that the system brings itself are used as it brings them, or an old copy of e.g.
+# the user list would hide the new one. Settings of the miner and its identity stay,
+# and so does everything the owner added.
+etc_follow_system() {
+    up=/data/os/overlay/etc/upper
+    [ -d $up ] || return 0
+    [ "$(cat $OS/etc-build 2>/dev/null)" = "$BUILD" ] && return 0
+    say "system $BUILD is new here: using its own files in /etc"
+    rm -rf /data/os/etc-replaced
+    (cd $up && find . \( -type f -o -type l -o -type c \) -print) | while IFS= read -r f; do
+        f=${f#./}
+        case "$f" in
+            hash-hammer/*|hostname|machine-id|localtime|timezone|adjtime) continue ;;
+            systemd/system/*.wants/*|systemd/system/*.requires/*)
+                case "$(readlink "$up/$f")" in
+                    /usr/lib/systemd/*|/lib/systemd/*) rm -f "/data/os/overlay/etc/upper/${f:?}"; continue ;;
+                esac ;;
+        esac
+        [ -e "/etc/$f" ] || [ -L "/etc/$f" ] || continue
+        # A character device is the overlay's mark for "deleted".
+        if [ -c "$up/$f" ]; then rm -f "/data/os/overlay/etc/upper/${f:?}"; continue; fi
+        mkdir -p "$OS/etc-replaced/$(dirname "$f")" && mv "$up/$f" "$OS/etc-replaced/$f"
+    done
+    sync
+}
+
+# Miner software installed from the web page belongs to the system it was installed
+# on; a new system brings its own. Kept for the two systems used last.
+app_overlay() {
+    app=/data/os/app
+    mkdir -p $app
+    if [ "$(head -n 1 $app/order 2>/dev/null)" != "$BUILD" ]; then
+        { echo "$BUILD"; grep -vxF "$BUILD" $app/order 2>/dev/null | head -n 1; } > $app/order.new
+        sync
+        mv $app/order.new $app/order
+        for d in $app/*/; do
+            d=$(basename "$d")
+            [ -d "$app/$d" ] || continue
+            grep -qxF "$d" $app/order || rm -rf "/data/os/app/${d:?}"
+        done
+    fi
+    mkdir -p "$app/$BUILD"
+    # redirect_dir=on: the updater renames folders.
+    overlay /opt/hash-hammer "$app/$BUILD/upper" "$app/$BUILD/work" on
+}
+
+overlays() {
+    mkdir -p $OS/overlay /data/rauc || { WHY="the data partition cannot be written"; return 1; }
+    etc_follow_system
+    for d in etc var home root configs; do
+        overlay "/$d" "$OS/overlay/$d/upper" "$OS/overlay/$d/work" off || { WHY="could not mount /$d"; return 1; }
+    done
+    app_overlay || { WHY="could not mount /opt/hash-hammer"; return 1; }
+    [ "$(cat $OS/etc-build 2>/dev/null)" = "$BUILD" ] \
+        || { echo "$BUILD" > $OS/etc-build.new && sync && mv $OS/etc-build.new $OS/etc-build; }
+    return 0
+}
+
+BUILD=$(sed -n 's/^BUILD_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release)
+BUILD=${BUILD:-unknown}
+root=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)
+DISK_SYS=$(dirname "$(readlink -f "/sys/dev/block/$root")")
+DISK=/dev/$(basename "$DISK_SYS")
+
+if ! DATA=$(part data); then
+    if ! part rootfsB > /dev/null || ! part data-new > /dev/null; then
+        say "first start: making the partitions on $DISK"
+        make_partitions || WHY="could not make the partitions on $DISK"
+    fi
+    [ -n "$WHY" ] || make_data || WHY="could not format the data partition"
+fi
+if [ -z "$WHY" ]; then
+    mount_data || { sleep 3; mount_data; } || WHY="the data partition $DATA cannot be read"
+fi
+if [ -z "$WHY" ] && ! data_complete; then
+    WHY="the settings on the data partition $DATA are lost"
+    umount /data
+fi
+[ -z "$WHY" ] || no_data "$WHY"
+if ! overlays; then
+    # Not even the overlays work: undo, then everything on memory.
+    for d in /opt/hash-hammer /configs /root /home /var /etc /data; do umount "$d" 2>/dev/null; done
+    no_data "$WHY"
+    overlays || say "no writable folders at all: $WHY"
+fi
+
+umount /sys
+umount /proc
+exec /sbin/init "$@"

@@ -9,7 +9,8 @@ inherit core-image
 
 # Only what is named here (plus what it depends on) goes into the image.
 # No package manager (there is no package feed: the OS is updated as a whole)
-# and no boot splash (/dev/fb0 is the front panel, owned by hash-hammer-display).
+# and no boot splash program: the kernel shows our logo on the front panel until
+# hash-hammer-display draws (recipes-kernel/linux/files/hash-hammer-logo.ppm).
 IMAGE_FEATURES = ""
 
 IMAGE_INSTALL = " \

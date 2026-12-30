@@ -8,6 +8,7 @@ image with the kernel, the miner software and its database.
 | Yocto | 6.0.5 "wrynose" (supported until April 2030) |
 | Linux | 6.18 (linux-yocto) |
 | U-Boot | 2026.01 |
+| WPE WebKit | 2.54, the browser for a monitor on HDMI (`docs/hdmi.md`) |
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
 **State:** first start on a real board on 2026-12-29 (network, front panel, chip
@@ -31,6 +32,12 @@ The signed Hash Hammer bundle is not downloaded by the build: copy
 `hash-hammer-bundle-<version>-aarch64-unknown-linux-gnu.tar.gz` and its `.sha256` into
 `downloads/hash-hammer-bundle/` first. It comes from `just release` in the
 `hash-hammer` repository, or from a release there. The recipe checks the signature.
+
+To try programs that are not released yet, build them in a clean `hash-hammer` checkout
+with `scripts/dev-deploy.sh --build-only all`, then run
+`scripts/make-dev-bundle.sh <that checkout>` here. The next image has them, signed with
+a test key: never give it to an owner. Delete
+`build/hash-hammer/conf/dev-bundle.conf` to go back to the release.
 
 The images are in `build/hash-hammer/tmp/deploy/images/hash-hammer/`:
 
@@ -65,5 +72,7 @@ missing (`HH_REQUIRED_KCONFIG` in the kernel recipe).
 - `recipes-core/hash-hammer-ssh`: login with a key from the HHSETUP drive, and
   `MINER-STATUS.txt`, which the miner writes there 2 and 15 minutes after a start
   (address, does the miner run, last error).
+- `recipes-graphics/hash-hammer-tv`: the page `/tv` on a monitor at HDMI, with the browser
+  settings in `recipes-browser/` (`docs/hdmi.md`).
 - `recipes-core/hash-hammer-os-conf`: limits, watchdog, restart after a crash.
 - `recipes-core/hash-hammer-setup-readme`: the text an owner finds on that drive.

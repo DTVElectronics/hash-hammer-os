@@ -4,7 +4,7 @@
 #   scripts/make-dev-bundle.sh <hash-hammer checkout>
 #
 # It takes what `scripts/dev-deploy.sh --build-only all` of that checkout built last
-# (~/.cache/hash-hammer-dev/out), adds the units, scripts, settings and the owner
+# (~/.cache/hash-hammer-dev/out), builds the update watchdog, adds the units, scripts, settings and the owner
 # guide of the same commit, and signs the result with a key of this PC in dev-keys/.
 # The build uses it from then on, with a warning: such an image must not be given to
 # an owner. Back to the release: delete build/hash-hammer/conf/dev-bundle.conf.
@@ -50,20 +50,29 @@ cp -r "$tmp/out/public" "$tmp/web/public"
         [ "$(wc -l < "$tmp/keep")" != "$n" ] || break
     done
     grep -q '\.wasm$' "$tmp/keep" || die "no web program (.wasm) found in the page"
-    grep -vxFf "$tmp/keep" "$tmp/all" | xargs -r rm --
+    { grep -vxFf "$tmp/keep" "$tmp/all" || true; } | xargs -r rm --
     echo "web files: $(wc -l < "$tmp/keep") of $(wc -l < "$tmp/all") are in use"
 )
-# dev-deploy does not build the update watchdog. Take it from the newest release-like
-# bundle in dist/ whose source for it is the same.
-for b in $(ls -t "$src"/dist/hash-hammer-bundle-*-$target.tar.gz 2>/dev/null); do
-    c=$(basename "$b" | sed -n 's/.*-g\([0-9a-f]\{7,\}\)-aarch64.*/\1/p')
-    [ -n "$c" ] && git -C "$src" diff --quiet "$c" HEAD -- hash-hammer-rollback 2>/dev/null || continue
-    tar -xzf "$b" -C "$tmp" --strip-components=2 --wildcards '*/bin/hash-hammer-rollback'
-    mv "$tmp/hash-hammer-rollback" "$bin/"
-    echo "hash-hammer-rollback from $(basename "$b")"
-    break
-done
-[ -f "$bin/hash-hammer-rollback" ] || die "no bundle in $src/dist has this hash-hammer-rollback; run 'just release' there once"
+# dev-deploy does not build the update watchdog: do it here, in its container, from its
+# copy of the source, with its settings.
+cache=$out/..
+image=localhost/hash-hammer-dev-base:$(sed -n '/^FROM .* AS base/,/^FROM /p' "$src/Dockerfile" | sed '$d' | sha256sum | cut -c1-12)
+(
+    flock 8
+    [ "$(cat "$cache/src/.hh_version")" = "$version" ] || die "another checkout was built meanwhile. Run dev-deploy.sh and this again"
+    podman run --rm --security-opt label=disable -e HASH_HAMMER_VERSION="$version" \
+        -v "$cache/src:/work" -v "$cache/target:/cache/target" \
+        -v "$cache/registry:/root/.cargo/registry" -v "$cache/git:/root/.cargo/git" -v "$bin:/bin-out" \
+        -w /work "$image" bash -ec '
+            export PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+            export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=/ CARGO_TARGET_DIR=/cache/target RUSTUP_AUTO_INSTALL=0
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=/usr/bin/aarch64-linux-gnu-gcc
+            pinned=$(sed -n "s/^channel *= *\"\(.*\)\"/\1/p" rust-toolchain.toml)
+            case "$(rustup toolchain list)" in "$pinned"-*) export RUSTUP_TOOLCHAIN="$pinned" ;; esac
+            cargo build --locked --profile dev-deploy --target aarch64-unknown-linux-gnu \
+                -p hash-hammer -p hash-hammer-display -p hash-hammer-rollback --bin hash-hammer-rollback
+            install -m755 /cache/target/aarch64-unknown-linux-gnu/dev-deploy/hash-hammer-rollback /bin-out/'
+) 8>"$cache/lock"
 (cd "$tmp/src" && uvx --from "zensical==0.0.74" zensical build --strict)
 
 HASH_HAMMER_VERSION=$version SOURCE_DATE_EPOCH=$(git -C "$src" log -1 --format=%ct) DX_WEB_DIR=$tmp/web \

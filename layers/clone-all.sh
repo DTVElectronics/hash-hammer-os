@@ -23,10 +23,12 @@ meta-openembedded    https://git.openembedded.org/meta-openembedded     bb4179b4
 meta-arm             https://git.yoctoproject.org/meta-arm              673e8d7c5dcd14de58092eb73e6ecc5eee5c1735
 meta-rockchip        https://git.yoctoproject.org/meta-rockchip         9d02575bfd9ca5e87c394f593f2bbdbdee914d4e
 meta-rauc            https://github.com/rauc/meta-rauc                  38da0e5866a953e664001ba90b5edad68d68cd5d
+meta-webkit          https://github.com/Igalia/meta-webkit              1475475a130f43150042312fff8a98f0a8c263cb
 "
 # bitbake            tag yocto-6.0.5 (branch 2.18)
 # openembedded-core  wrynose, 2026-12-19: yocto-6.0.5 plus later CVE fixes
 # meta-rauc          wrynose, RAUC 1.15.2 (the system updater)
+# meta-webkit        wrynose-latest, 2026-12-15 (the browser for a monitor on HDMI)
 # the others         wrynose branch heads as of 2026-12-27
 
 check_only=0

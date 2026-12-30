@@ -12,9 +12,12 @@ BBFILES ?= ""
 BBLAYERS ?= " \
   ##OEROOT##/meta \
   ##OEROOT##/../meta-openembedded/meta-oe \
+  ##OEROOT##/../meta-openembedded/meta-python \
+  ##OEROOT##/../meta-openembedded/meta-multimedia \
   ##OEROOT##/../meta-arm/meta-arm-toolchain \
   ##OEROOT##/../meta-arm/meta-arm \
   ##OEROOT##/../meta-rockchip \
   ##OEROOT##/../meta-rauc \
+  ##OEROOT##/../meta-webkit \
   ##OEROOT##/../meta-hash-hammer \
   "

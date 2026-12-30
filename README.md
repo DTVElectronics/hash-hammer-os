@@ -79,3 +79,8 @@ missing (`HH_REQUIRED_KCONFIG` in the kernel recipe).
 - `recipes-core/hash-hammer-button`: the button on the case (`docs/os-update.md`).
 - `recipes-core/hash-hammer-os-conf`: limits, watchdog, restart after a crash.
 - `recipes-core/hash-hammer-setup-readme`: the text an owner finds on that drive.
+
+## License
+
+GPL-3.0-only, see `LICENSE`. Patches for other projects keep the license of the
+project they change.

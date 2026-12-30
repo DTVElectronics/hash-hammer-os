@@ -20,8 +20,13 @@ root=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)
 disk_sys=$(dirname "$(readlink -f "/sys/dev/block/$root")")
 disk=/dev/$(basename "$disk_sys")
 num=
-for u in "$disk_sys"/*/uevent; do
-    grep -qx "PARTNAME=data" "$u" 2>/dev/null && num=$(cat "$(dirname "$u")/partition")
+# The name comes from the card: after a reset the kernel still knows the partition as
+# "data-new" until the next start.
+for p in "$disk_sys"/*/partition; do
+    n=$(cat "$p" 2>/dev/null) || continue
+    case $(sfdisk --part-label "$disk" "$n" 2>/dev/null) in
+        data | data-new) num=$n ;;
+    esac
 done
 [ -n "$num" ] || { echo "there is no data partition on $disk"; exit 1; }
 

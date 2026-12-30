@@ -24,6 +24,11 @@ Nothing asks in a loop; without a monitor no program of this runs.
 - **Crash, or a page that does not load:** the browser starts again after 3 seconds,
   later up to 2 minutes.
 - **Picture size:** what the monitor prefers, but at most 1920x1080 at 60 Hz.
+- **Two ways to the screen:** cog can hand the pictures of the engine straight to the
+  screen (`modeset`), or draw them once more with the GPU (`gles`). We need `gles`: the
+  GPU writes compressed pictures (AFBC), and of the planes of the RK3566 only the
+  Cluster plane shows those, not the one for the page. With `modeset` the monitor shows
+  garbage. The emulator cannot show this fault, because no GPU draws there.
 
 ## Mouse and keyboard
 
@@ -50,10 +55,19 @@ mouse, and it crashed at every stop; and it had no way to stay on one site.
 
 `CPUWeight=idle`: the browser gets processor time only when nobody else wants any. It
 may use 800 MB of memory at most and is the first program to go when memory runs out.
-Measured in the emulator, where the processor draws: 470 MB with `/tv`, up to 650 MB on a
-walk through the dashboard. Huge pages are off for it (`COG_NO_HUGE_PAGES`), or it would
-need about 160 MB more.
+Huge pages are off for it (`COG_NO_HUGE_PAGES`): that saved 160 MB in the emulator.
 Its cache is in memory (48 MB at most); only what the page stores goes to the card.
+
+Measured on a miner that was mining (2026-12-30, EDID override, no monitor); the hashrate did not change:
+
+| Page | Processor, of one core | Memory |
+|---|---|---|
+| `/tv` | 4.5 % | 218 MB |
+| the miner | 17.7 % | 266 MB |
+| settings | 10.7 % | 253 MB |
+
+The page was there 1 second after the start of the browser. The emulator needs far more,
+because the processor draws there: up to 900 MB. Raise `MemoryMax` there for a test.
 
 ## Safety
 
@@ -111,3 +125,17 @@ sudo udevadm trigger --action=change --subsystem-match=drm
 echo detect | sudo tee /sys/class/drm/card*-HDMI-A-1/status
 sudo udevadm trigger --action=change --subsystem-match=drm
 ```
+
+## Test without a monitor
+
+On a miner: write the EDID of any monitor (its 128 or 256 bytes) into
+`/sys/kernel/debug/dri/<n>/HDMI-A-1/edid_override`, then `echo on` into the `status` file
+above and send the message with `udevadm trigger`. The browser starts as if a monitor
+were there. `/sys/kernel/debug/dri/<n>/state` shows the planes: the page, and the pointer
+(64x64, AR24) while the mouse moves. Whether the picture is right can only be seen in the
+buffer that is shown: look at the content, because a wrong format gives no error message.
+Take both back afterwards (`echo reset` into `edid_override`, `echo detect` into `status`)
+or restart.
+
+In the emulator the pointer can be tested with `vkms` (`enable_overlay=1 enable_cursor=0`)
+and `COG_PLATFORM_DRM_CURSOR=overlay` for the service.

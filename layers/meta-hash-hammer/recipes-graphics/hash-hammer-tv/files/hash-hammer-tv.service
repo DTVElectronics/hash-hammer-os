@@ -19,6 +19,9 @@ RestartSec=3
 RestartSteps=6
 RestartMaxDelaySec=120
 TimeoutStopSec=10
+# Only cog is asked to end, and ends the others. Asked all at once, it takes their end for
+# a crash.
+KillMode=mixed
 
 # It gets the screen, the GPU, and mouse, keyboard and touch screen. Nothing else, and
 # not the front panel (/dev/fb0); its buttons are no input devices of Linux.

@@ -25,5 +25,7 @@ rm -f "$page"
 
 # The engine begins to tidy up at a third of its limit and hurries at half of it.
 # exit: the engine never shows its own error page, the service starts it again.
-exec cog --platform=drm --webprocess-failure=exit --bg-color=black \
+# gles: cog draws the page once more into a picture of its own. The engine's pictures are
+# compressed (AFBC), and the plane for the page cannot show those: garbage on the monitor.
+exec cog --platform=drm --platform-params=renderer=gles --webprocess-failure=exit --bg-color=black \
     --web-mem-limit=700 --net-mem-limit=64 "$URL"

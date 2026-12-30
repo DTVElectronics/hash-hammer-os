@@ -17,8 +17,8 @@ status() {
     echo
     echo "Name:      $name"
     if [ -n "$ip" ]; then
-        echo "Web page:  http://$name.local:8124"
-        echo "           http://$ip:8124"
+        echo "Web page:  http://$name.local"
+        echo "           http://$ip"
     else
         echo "Network:   NO ADDRESS. Check the network cable and the router."
     fi

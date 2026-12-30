@@ -7,7 +7,7 @@ FIND YOUR MINER
 Look for a device called "hh-" and six letters or digits in your router's
 list, then open this in a browser (with the address you found):
 
-    http://ADDRESS:8124
+    http://ADDRESS
 
 NOTHING HAPPENS?
 1. No blinking green light on the small computer board: the system does not

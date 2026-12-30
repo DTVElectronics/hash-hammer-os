@@ -11,6 +11,7 @@ SRC_URI = " \
     file://hh-os-confirm \
     file://hh-os-pre-install \
     file://hh-os-update \
+    file://hh-factory-reset \
     file://hash-hammer-os-confirm.service \
     file://no-data.conf \
 "
@@ -28,7 +29,7 @@ RDEPENDS:${PN} = "rauc u-boot-fw-utils u-boot-env curl coreutils sed grep gawk f
 
 do_install() {
     install -D -m 0755 ${S}/hh-preinit ${D}${sbindir}/hh-preinit
-    install -m 0755 ${S}/hh-os-update ${D}${sbindir}/hh-os-update
+    install -m 0755 ${S}/hh-os-update ${S}/hh-factory-reset ${D}${sbindir}/
     install -d ${D}${libexecdir}/hash-hammer-os
     install -m 0644 ${S}/hh-os-lib.sh ${D}${libexecdir}/hash-hammer-os/
     install -m 0755 ${S}/hh-os-confirm ${S}/hh-os-pre-install ${D}${libexecdir}/hash-hammer-os/

@@ -1,0 +1,7 @@
+#!/bin/sh
+# What the button on the case does (see hh-button.c): restart or reset.
+case "$1" in
+    restart) echo "restart, asked for with the button"; exec systemctl reboot ;;
+    reset) echo "factory reset, asked for with the button"; exec hh-factory-reset --yes ;;
+    *) exit 2 ;;
+esac

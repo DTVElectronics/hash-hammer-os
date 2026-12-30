@@ -1,0 +1,2 @@
+# The button on the case. Not a key for the dashboard on HDMI.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Hash Hammer button", SYMLINK+="hash-hammer-button", ENV{LIBINPUT_IGNORE_DEVICE}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hash-hammer-button.service"

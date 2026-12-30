@@ -35,8 +35,29 @@
 
 #include "rk3566-radxa-zero-3e.dts"
 
+#include <dt-bindings/input/linux-event-codes.h>
+
 / {
 	model = "Hash Hammer (Radxa ZERO 3E)";
+
+	/*
+	 * The button on the case: header pin 13 (GPIO3_A2) to 3.3 V (pin 17, on the
+	 * same side). Never to 5 V. Without a button the pin stays low. What it does:
+	 * recipes-core/hash-hammer-button. BTN_0 means nothing to anybody else.
+	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+		label = "Hash Hammer button";
+		pinctrl-names = "default";
+		pinctrl-0 = <&hh_button>;
+
+		button {
+			label = "case button";
+			gpios = <&gpio3 RK_PA2 GPIO_ACTIVE_HIGH>;
+			linux,code = <BTN_0>;
+			debounce-interval = <30>;
+		};
+	};
 
 	/*
 	 * The last kernel messages before a crash, kept over the restart. Same
@@ -96,5 +117,13 @@
 		dc-gpios = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
 		reset-gpios = <&gpio4 RK_PC5 GPIO_ACTIVE_LOW>;
 		debug = <0>;
+	};
+};
+
+&pinctrl {
+	hash-hammer {
+		hh_button: hh-button {
+			rockchip,pins = <3 RK_PA2 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
 	};
 };

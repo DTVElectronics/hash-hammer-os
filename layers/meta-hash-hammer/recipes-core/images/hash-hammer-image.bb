@@ -20,6 +20,7 @@ IMAGE_INSTALL = " \
     hash-hammer-firstboot \
     hash-hammer-os-conf \
     hash-hammer-ab \
+    hash-hammer-button \
     hash-hammer-ssh \
     hash-hammer-tv \
     ${HH_BASE_TOOLS} \

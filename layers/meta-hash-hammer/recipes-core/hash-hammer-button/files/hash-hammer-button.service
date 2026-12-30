@@ -1,0 +1,15 @@
+[Unit]
+Description=Hash Hammer: the button on the case (restart, factory reset)
+# Started by the udev rule when the board has the button.
+BindsTo=dev-hash\x2dhammer\x2dbutton.device
+After=dev-hash\x2dhammer\x2dbutton.device
+
+[Service]
+ExecStart=/usr/libexec/hash-hammer-os/hh-button /dev/hash-hammer-button /run/hash-hammer-button/state /usr/libexec/hash-hammer-os/hh-button-action
+RuntimeDirectory=hash-hammer-button
+# The front panel says "restarting" until it ends itself.
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=2
+# The action stops this service too, by restarting the miner: do not cut it short.
+KillMode=process

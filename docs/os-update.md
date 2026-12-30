@@ -72,6 +72,32 @@ default settings, for the default payout address. The web page still works; the 
 needs a new image, better a new card.
 `MINER-STATUS.txt` says so.
 
+## Factory reset
+
+`hh-factory-reset --yes` renames the partition `data` to `data-new` and restarts;
+`hh-preinit` formats a partition of that name, as at the first start. So a power cut
+leaves the old miner or a new one. Before the restart it overwrites the files with
+settings, keys and the login of Tailscale, because formatting leaves the old contents on
+the card. A card can still hold old copies in places only its own chip reaches; for
+real secrets destroy the card. Both systems stay, miner software installed from the web
+page goes.
+
+## The button on the case
+
+Between header pin 13 (GPIO3_A2) and 3.3 V (pin 17), never 5 V. The pull-down is in the
+chip. `recipes-core/hash-hammer-button`: the kernel (`gpio-keys`) removes the bouncing,
+udev starts `hh-button` when the board has the button.
+
+| Let go after | |
+|---|---|
+| 5 s | restart |
+| 20 s | factory reset |
+| 30 s or more | nothing |
+
+It acts only when the button is let go, and a button that is down at the start counts
+only after it was let go: a short circuit never erases a miner. While it is held,
+`/run/hash-hammer-button/state` tells the front panel what to show.
+
 ## Keys
 
 An update file is signed with ECDSA P-384 (RAUC, CMS). The miner trusts one authority,
@@ -107,5 +133,4 @@ see the restart), and power cuts.
 - An "operating system" entry on the web page's update page (`hash-hammer-update-server`).
 - Reading the update straight from a web server, and only the changed parts of it
   (RAUC can do both; the kernel is ready for the first).
-- Factory reset: empty `data` and restart; both systems stay.
 - The owner's own authority, so that owners can install changed systems (GPLv3).

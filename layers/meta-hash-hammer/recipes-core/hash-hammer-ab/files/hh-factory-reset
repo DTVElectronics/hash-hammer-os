@@ -1,0 +1,54 @@
+#!/bin/sh
+# hh-factory-reset --yes: erase everything the owner set up and restart like a new
+# miner. Both systems stay.
+#
+# The data partition is only renamed to "data-new" here; hh-preinit formats a
+# partition of that name at the next start. So a power cut leaves either the old
+# miner or a new one, never something in between.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+UP=/data/os/overlay
+
+[ "${1:-}" = --yes ] && [ $# = 1 ] || {
+    echo "This erases ALL settings, the payout address, pairing, SSH keys and the history."
+    echo "usage: hh-factory-reset --yes"
+    exit 2
+}
+[ "$(id -u)" = 0 ] || { echo "hh-factory-reset must run as root"; exit 1; }
+
+root=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)
+disk_sys=$(dirname "$(readlink -f "/sys/dev/block/$root")")
+disk=/dev/$(basename "$disk_sys")
+num=
+for u in "$disk_sys"/*/uevent; do
+    grep -qx "PARTNAME=data" "$u" 2>/dev/null && num=$(cat "$(dirname "$u")/partition")
+done
+[ -n "$num" ] || { echo "there is no data partition on $disk"; exit 1; }
+
+sfdisk --quiet --no-reread --no-tell-kernel --part-label "$disk" "$num" data-new
+sync
+[ "$(sfdisk --part-label "$disk" "$num")" = data-new ] || { echo "could not mark the data partition; nothing was erased"; exit 1; }
+echo "partition $num of $disk will be erased at the next start"
+
+# From here on the reset happens, whatever goes wrong below.
+
+# Formatting leaves the old contents on the card. Overwrite what must not be read by
+# the next owner. The miner first: it stops cleanly and must not write it again.
+systemctl stop hash-hammer.service
+timeout 60 find $UP/etc/upper/hash-hammer $UP/etc/upper/ssh $UP/home/upper $UP/root/upper $UP/configs/upper \
+    $UP/var/upper/lib/hash-hammer $UP/var/upper/lib/hash-hammer-ui \
+    $UP/var/upper/lib/tailscale $UP/var/upper/lib/private \
+    -xdev -type f -size -4096k -exec shred -n 1 {} + 2>/dev/null
+
+# What the miner wrote on the setup drive, and keys or backups still waiting there.
+lib=/usr/libexec/hash-hammer/hh-setup-drive.sh
+if [ -r $lib ] && . $lib && setup_mount rw; then
+    for f in "$MNT"/MINER-STATUS.txt "$MNT"/SSH-RESULT.txt "$MNT"/*.hhbackup "$MNT"/authorized_keys* \
+        "$MNT"/*.pub "$MNT"/*.pub.txt "$MNT"/ssh/*; do
+        [ ! -f "$f" ] || rm -f "$f"
+    done
+    setup_umount
+fi
+sync
+echo "restarting"
+exec systemctl reboot

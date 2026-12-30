@@ -1,0 +1,3 @@
+# A screen appeared, was plugged in or pulled out: see whether the dashboard on HDMI
+# has to run (hash-hammer-tv-check.service).
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ACTION=="add|change", RUN+="/usr/bin/systemctl --no-block restart hash-hammer-tv-check.service"

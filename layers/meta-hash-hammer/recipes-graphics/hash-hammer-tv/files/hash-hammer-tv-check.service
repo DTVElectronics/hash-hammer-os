@@ -1,0 +1,17 @@
+[Unit]
+Description=Hash Hammer: is a monitor connected to HDMI
+After=hash-hammer-ui.service
+# Every message about a screen starts this again.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RuntimeDirectory=hash-hammer-tv-check
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/libexec/hash-hammer-os/hh-tv-check
+# Ended by the next message, which starts it again: no fault.
+SuccessExitStatus=SIGTERM
+
+# Each start of the web page program: after an update it may have the page.
+[Install]
+WantedBy=hash-hammer-ui.service

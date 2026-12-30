@@ -1,0 +1,29 @@
+#!/bin/sh
+# hh-tv: shows the dashboard page of this miner full screen on HDMI. Run by
+# hash-hammer-tv.service while a monitor is connected.
+set -u
+URL=http://127.0.0.1/tv
+page=$HOME/first.html
+
+# The web page program starts at about the same time. Ask often at first.
+wait=2
+until curl -s -f -m 20 -o "$page" "$URL"; do
+    # 23: the file cannot be written. Waiting does not help.
+    [ $? -ne 23 ] || { echo "cannot write $page"; exit 1; }
+    [ $wait -gt 2 ] || echo "waiting for the web page"
+    sleep $wait
+    [ $wait -ge 30 ] || wait=$((wait + 2))
+done
+
+# Hash Hammer programs older than the page answer 200 with "Page not found". Give up
+# without a fault; the next start of the web page program tries again.
+if ! grep -q '<meta [^>]*name="hh-page"[^>]*content="tv"' "$page"; then
+    echo "the installed Hash Hammer has no page for a monitor yet; HDMI stays dark"
+    exit 10
+fi
+rm -f "$page"
+
+# The engine begins to tidy up at a third of its limit and hurries at half of it.
+# exit: the engine never shows its own error page, the service starts it again.
+exec cog --platform=drm --webprocess-failure=exit --bg-color=black \
+    --web-mem-limit=700 --net-mem-limit=64 "$URL"

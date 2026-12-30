@@ -1,0 +1,30 @@
+#!/bin/sh
+# hh-tv-check: starts hash-hammer-tv.service when a monitor is connected and stops it
+# when none is. Run by udev for every message about a screen, and at each start of
+# the web page program. Plugging in gives several messages: the last one counts,
+# because each starts this script again from the beginning.
+set -u
+DRM=${HH_DRM:-/sys/class/drm}
+sleep 1
+
+now=
+for c in "$DRM"/card*-*; do
+    [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+    now="$(basename "$c") $(sha256sum < "$c/edid" 2>/dev/null | cut -c1-16)"
+    break
+done
+if [ -z "$now" ]; then
+    # Quiet when it did not run: most miners never have a monitor.
+    systemctl is-active -q hash-hammer-tv.service && echo "monitor gone, dashboard off"
+    exec systemctl --no-block stop hash-hammer-tv.service
+fi
+
+seen=$RUNTIME_DIRECTORY/monitor
+old=$(cat "$seen" 2>/dev/null)
+echo "$now" > "$seen"
+if [ "$now" = "$old" ]; then
+    exec systemctl --no-block start hash-hammer-tv.service
+fi
+# Another monitor may need another picture size.
+echo "monitor connected ($now), dashboard on"
+exec systemctl --no-block restart hash-hammer-tv.service

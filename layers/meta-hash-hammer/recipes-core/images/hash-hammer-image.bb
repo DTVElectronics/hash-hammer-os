@@ -21,6 +21,7 @@ IMAGE_INSTALL = " \
     hash-hammer-os-conf \
     hash-hammer-ab \
     hash-hammer-ssh \
+    hash-hammer-tv \
     ${HH_BASE_TOOLS} \
     ${HH_SUPPORT_TOOLS} \
 "

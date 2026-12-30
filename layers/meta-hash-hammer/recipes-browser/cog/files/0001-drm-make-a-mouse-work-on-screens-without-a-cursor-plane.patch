@@ -20,12 +20,247 @@ fractions of slow movements.
   (software drawing, as in the emulator) it crashed as soon as a buffer came twice.
 - At the end it gave buffers back to a page that was gone, and destroyed the GBM device
   twice: a crash at every stop.
+- A compressed picture that the plane does not take was shown as a plain one: garbage.
+  Now it is an error in the log.
+- The gles renderer: it aborted at every stop (eglReleaseThread after eglTerminate, and
+  surfaces destroyed while in use), freed nothing, did not try a busy screen again, and
+  could not show pages from plain memory (no GPU, as in the emulator).
 
 Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes only]
 ---
+--- a/platform/drm/cog-drm-gles-renderer.c
++++ b/platform/drm/cog-drm-gles-renderer.c
+@@ -14,6 +14,7 @@
+ #include <errno.h>
+ #include <gbm.h>
+ #include <glib-unix.h>
++#include <wayland-server.h>
+ #include <wayland-util.h>
+ #include <wpe/fdo-egl.h>
+ #include <wpe/fdo.h>
+@@ -65,29 +66,35 @@
+     } connector_props, crtc_props, plane_props;
+ } CogDrmGlesRenderer;
+ 
+-static void
+-cog_drm_gles_renderer_handle_egl_image(void *data, struct wpe_fdo_egl_exported_image *image)
++static bool
++cog_drm_gles_renderer_make_current(CogDrmGlesRenderer *self)
+ {
+-    CogDrmGlesRenderer *self = data;
+-
+     if (!eglMakeCurrent(self->egl_display, self->egl_surface, self->egl_surface, self->egl_context)) {
+         g_critical("%s: Cannot activate EGL context for rendering (%#04x)", __func__, eglGetError());
+-        return;
++        return false;
+     }
++    return true;
++}
+ 
++static bool
++cog_drm_gles_renderer_draw(CogDrmGlesRenderer *self, EGLImage image)
++{
+     glViewport(0, 0, self->mode.hdisplay, self->mode.vdisplay);
+     glClearColor(0, 0, 0, 0);
+     glClear(GL_COLOR_BUFFER_BIT);
+ 
+-    cog_gl_renderer_paint(&self->gl_render, wpe_fdo_egl_exported_image_get_egl_image(image), self->rotation);
++    cog_gl_renderer_paint(&self->gl_render, image, self->rotation);
+ 
+     if (G_UNLIKELY(!eglSwapBuffers(self->egl_display, self->egl_surface))) {
+         g_critical("%s: eglSwapBuffers failed (%#04x)", __func__, eglGetError());
+-        return;
++        return false;
+     }
++    return true;
++}
+ 
+-    wpe_view_backend_exportable_fdo_egl_dispatch_release_exported_image(self->exportable, image);
+-
++static void
++cog_drm_gles_renderer_present(CogDrmGlesRenderer *self)
++{
+     int drm_fd = gbm_device_get_fd(self->gbm_device);
+ 
+     struct gbm_bo *bo = gbm_surface_lock_front_buffer(self->gbm_surface);
+@@ -114,7 +121,8 @@
+     uint32_t flags = (modifiers[0] && modifiers[0] != DRM_FORMAT_MOD_INVALID) ? DRM_MODE_FB_MODIFIERS : 0;
+     int ret = drmModeAddFB2WithModifiers(drm_fd, self->mode.hdisplay, self->mode.vdisplay, self->gbm_format, handles,
+                                          strides, offsets, modifiers, &fb_id, flags);
+-    if (ret) {
++    /* Only a plain picture can be shown without its modifier. A compressed one would be garbage. */
++    if (ret && (modifiers[0] == DRM_FORMAT_MOD_LINEAR || modifiers[0] == DRM_FORMAT_MOD_INVALID)) {
+         handles[0] = gbm_bo_get_handle(bo).u32;
+         handles[1] = handles[2] = handles[3] = 0;
+         strides[0] = gbm_bo_get_stride(bo);
+@@ -141,10 +149,78 @@
+ 
+     self->next_bo = bo;
+ 
+-    if (drmModePageFlip(drm_fd, self->crtc_id, fb_id, DRM_MODE_PAGE_FLIP_EVENT, self)) {
++    /* The last change of the screen (the pointer has its own) may not be done yet. The page
++     * gets no new picture without this one, so wait: two pictures at 60 Hz at most. */
++    int flip_ret;
++    for (int tries = 0; tries < 17; tries++) {
++        flip_ret = drmModePageFlip(drm_fd, self->crtc_id, fb_id, DRM_MODE_PAGE_FLIP_EVENT, self);
++        if (!flip_ret || errno != EBUSY)
++            break;
++        g_usleep(2000);
++    }
++    if (flip_ret)
+         g_warning("%s: Cannot schedule page flip (%s)", __func__, g_strerror(errno));
++}
++
++static void
++cog_drm_gles_renderer_handle_egl_image(void *data, struct wpe_fdo_egl_exported_image *image)
++{
++    CogDrmGlesRenderer *self = data;
++
++    if (!cog_drm_gles_renderer_make_current(self) ||
++        !cog_drm_gles_renderer_draw(self, wpe_fdo_egl_exported_image_get_egl_image(image)))
++        return;
++
++    wpe_view_backend_exportable_fdo_egl_dispatch_release_exported_image(self->exportable, image);
++    cog_drm_gles_renderer_present(self);
++}
++
++/* Without a GPU (in an emulator) the page comes in plain memory: load it into a texture. */
++static void
++cog_drm_gles_renderer_handle_shm_buffer(void *data, struct wpe_fdo_shm_exported_buffer *buffer)
++{
++    CogDrmGlesRenderer   *self = data;
++    struct wl_shm_buffer *shm = wpe_fdo_shm_exported_buffer_get_shm_buffer(buffer);
++
++    /* A change of the page without a new picture comes with no buffer. */
++    if (!wpe_fdo_shm_exported_buffer_get_resource(buffer)) {
++        wpe_view_backend_exportable_fdo_egl_dispatch_release_shm_exported_buffer(self->exportable, buffer);
++        wpe_view_backend_exportable_fdo_dispatch_frame_complete(self->exportable);
+         return;
+     }
++
++    if (!cog_drm_gles_renderer_make_current(self))
++        return;
++
++    GLuint texture;
++    glGenTextures(1, &texture);
++    glBindTexture(GL_TEXTURE_2D, texture);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++    glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, wl_shm_buffer_get_stride(shm) / 4);
++    wl_shm_buffer_begin_access(shm);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_BGRA_EXT, wl_shm_buffer_get_width(shm), wl_shm_buffer_get_height(shm), 0,
++                 GL_BGRA_EXT, GL_UNSIGNED_BYTE, wl_shm_buffer_get_data(shm));
++    wl_shm_buffer_end_access(shm);
++
++    EGLImageKHR image = eglCreateImageKHR(self->egl_display, self->egl_context, EGL_GL_TEXTURE_2D_KHR,
++                                          (EGLClientBuffer) (uintptr_t) texture, NULL);
++    const bool  drawn = image != EGL_NO_IMAGE_KHR && cog_drm_gles_renderer_draw(self, image);
++    if (image != EGL_NO_IMAGE_KHR)
++        eglDestroyImageKHR(self->egl_display, image);
++    else
++        g_critical("%s: Cannot use the picture (%#04x)", __func__, eglGetError());
++    glDeleteTextures(1, &texture);
++
++    wpe_view_backend_exportable_fdo_egl_dispatch_release_shm_exported_buffer(self->exportable, buffer);
++    if (drawn)
++        cog_drm_gles_renderer_present(self);
++}
++
++static void
++cog_drm_gles_renderer_release_bo(CogDrmGlesRenderer *self, struct gbm_bo *bo)
++{
++    drmModeRmFB(gbm_device_get_fd(self->gbm_device), GPOINTER_TO_INT(gbm_bo_get_user_data(bo)));
++    gbm_surface_release_buffer(self->gbm_surface, bo);
+ }
+ 
+ static void
+@@ -152,11 +228,8 @@
+ {
+     CogDrmGlesRenderer *self = data;
+ 
+-    if (self->current_bo) {
+-        uint32_t fb_id = GPOINTER_TO_INT(gbm_bo_get_user_data(self->current_bo));
+-        drmModeRmFB(gbm_device_get_fd(self->gbm_device), fb_id);
+-        gbm_surface_release_buffer(self->gbm_surface, self->current_bo);
+-    }
++    if (self->current_bo)
++        cog_drm_gles_renderer_release_bo(self, self->current_bo);
+     self->current_bo = g_steal_pointer(&self->next_bo);
+ 
+     wpe_view_backend_exportable_fdo_dispatch_frame_complete(self->exportable);
+@@ -312,25 +385,46 @@
+ }
+ 
+ static void
++clear_properties(drmModeObjectProperties *props, drmModePropertyRes **props_info)
++{
++    for (uint32_t i = 0; props && i < props->count_props; i++)
++        drmModeFreeProperty(props_info[i]);
++    g_free(props_info);
++    drmModeFreeObjectProperties(props);
++}
++
++static void
+ cog_drm_gles_renderer_destroy(CogDrmRenderer *renderer)
+ {
+     CogDrmGlesRenderer *self = wl_container_of(renderer, self, base);
+ 
+     g_clear_handle_id(&self->drm_fd_source, g_source_remove);
+ 
+-    if (self->egl_surface != EGL_NO_SURFACE) {
+-        eglDestroySurface(self->egl_display, self->egl_surface);
+-        self->egl_surface = EGL_NO_SURFACE;
++    /* The GL functions need a current context, which may be missing before the first picture.
++     * What is current is destroyed only later, so nothing may be: the surface of GBM goes here. */
++    if (self->egl_context != EGL_NO_CONTEXT) {
++        if (eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->egl_context))
++            cog_gl_renderer_finalize(&self->gl_render);
++        eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+     }
+ 
+-    cog_gl_renderer_finalize(&self->gl_render);
++    if (self->egl_surface != EGL_NO_SURFACE)
++        eglDestroySurface(self->egl_display, self->egl_surface);
++
++    if (self->egl_context != EGL_NO_CONTEXT)
++        eglDestroyContext(self->egl_display, self->egl_context);
+ 
++    if (self->current_bo)
++        cog_drm_gles_renderer_release_bo(self, self->current_bo);
++    if (self->next_bo)
++        cog_drm_gles_renderer_release_bo(self, self->next_bo);
+     g_clear_pointer(&self->gbm_surface, gbm_surface_destroy);
+ 
+-    if (self->egl_context) {
+-        eglDestroyContext(self->egl_display, self->egl_context);
+-        self->egl_context = EGL_NO_CONTEXT;
+-    }
++    clear_properties(self->connector_props.props, self->connector_props.props_info);
++    clear_properties(self->crtc_props.props, self->crtc_props.props_info);
++    clear_properties(self->plane_props.props, self->plane_props.props_info);
++
++    g_slice_free(CogDrmGlesRenderer, self);
+ }
+ 
+ static void
+@@ -387,6 +481,7 @@
+ 
+     static const struct wpe_view_backend_exportable_fdo_egl_client client = {
+         .export_fdo_egl_image = cog_drm_gles_renderer_handle_egl_image,
++        .export_shm_buffer = cog_drm_gles_renderer_handle_shm_buffer,
+     };
+     return (self->exportable = wpe_view_backend_exportable_fdo_egl_create(&client, renderer, width, height));
+ }
 --- a/platform/drm/cog-drm-modeset-renderer.c
 +++ b/platform/drm/cog-drm-modeset-renderer.c
-@@ -67,7 +67,12 @@
+@@ -7,6 +7,7 @@
+ 
+ #include "../../core/cog.h"
+ #include "cog-drm-renderer.h"
++#include <drm_fourcc.h>
+ #include <errno.h>
+ #include <gbm.h>
+ #include <wayland-server.h>
+@@ -67,7 +68,12 @@
      return &self->base;
  }
  
@@ -38,7 +273,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      struct wl_list     link;
      struct wl_listener destroy_listener;
  
-@@ -81,7 +86,7 @@
+@@ -81,7 +87,7 @@
      } export;
  };
  
@@ -47,7 +282,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      CogDrmRenderer base;
  
      GSource *drm_source;
-@@ -104,7 +109,7 @@
+@@ -104,7 +110,7 @@
          drmModeObjectProperties *props;
          drmModePropertyRes     **props_info;
      } connector_props, crtc_props, plane_props;
@@ -56,7 +291,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  
  static inline int
  get_drm_fd(CogDrmModesetRenderer *self)
-@@ -137,14 +142,13 @@
+@@ -137,14 +143,13 @@
  destroy_buffer_notify(struct wl_listener *listener, void *data)
  {
      struct buffer_object  *buffer = wl_container_of(listener, buffer, destroy_listener);
@@ -72,7 +307,17 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      destroy_buffer(renderer, buffer);
  }
  
-@@ -216,7 +220,7 @@
+@@ -197,7 +202,8 @@
+     uint32_t fb_id = 0;
+     int ret = drmModeAddFB2WithModifiers(get_drm_fd(self), width, height, format, in_handles, in_strides, in_offsets,
+                                          in_modifiers, &fb_id, flags);
+-    if (ret) {
++    /* Only a plain picture can be shown without its modifier. A compressed one would be garbage. */
++    if (ret && (in_modifiers[0] == DRM_FORMAT_MOD_LINEAR || in_modifiers[0] == DRM_FORMAT_MOD_INVALID)) {
+         in_handles[0] = gbm_bo_get_handle(bo).u32;
+         in_handles[1] = in_handles[2] = in_handles[3] = 0;
+         in_strides[0] = gbm_bo_get_stride(bo);
+@@ -216,7 +222,7 @@
      wl_list_insert(&self->buffer_list, &buffer->link);
      buffer->destroy_listener.notify = destroy_buffer_notify;
      wl_resource_add_destroy_listener(buffer_resource, &buffer->destroy_listener);
@@ -81,7 +326,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  
      buffer->fb_id = fb_id;
      buffer->bo = bo;
-@@ -271,7 +275,7 @@
+@@ -271,7 +277,7 @@
      wl_list_insert(&self->buffer_list, &buffer->link);
      buffer->destroy_listener.notify = destroy_buffer_notify;
      wl_resource_add_destroy_listener(buffer_resource, &buffer->destroy_listener);
@@ -90,7 +335,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  
      buffer->fb_id = fb_id;
      buffer->bo = bo;
-@@ -444,10 +448,21 @@
+@@ -444,10 +450,21 @@
  drm_commit_buffer(CogDrmModesetRenderer *self, struct buffer_object *buffer)
  {
      int ret;
@@ -116,7 +361,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  
      if (ret)
          g_warning("failed to schedule a page flip: %s", g_strerror(errno));
-@@ -530,6 +545,14 @@
+@@ -530,6 +547,14 @@
      struct wl_resource   *exported_resource = wpe_fdo_shm_exported_buffer_get_resource(exported_buffer);
      struct wl_shm_buffer *exported_shm_buffer = wpe_fdo_shm_exported_buffer_get_shm_buffer(exported_buffer);
  
@@ -131,7 +376,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      struct buffer_object *buffer = drm_buffer_for_resource(self, exported_resource);
      if (buffer) {
          drm_copy_shm_buffer_into_bo(exported_shm_buffer, buffer->bo);
-@@ -593,6 +616,9 @@
+@@ -593,6 +618,9 @@
      wl_list_for_each_safe(buffer, tmp, &self->buffer_list, link) {
          wl_list_remove(&buffer->link);
          wl_list_remove(&buffer->destroy_listener.link);
@@ -141,7 +386,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
          destroy_buffer(self, buffer);
      }
      wl_list_init(&self->buffer_list);
-@@ -619,7 +645,7 @@
+@@ -619,7 +647,7 @@
      g_clear_pointer(&self->plane_props.props, drmModeFreeObjectProperties);
      g_clear_pointer(&self->plane_props.props_info, g_free);
  
@@ -277,10 +522,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  static uint32_t
 -choose_format (struct kms_plane *plane)
 +find_cursor_plane(void)
- {
--    for (int i = 0; i < G_N_ELEMENTS(formats); i++) {
--        if (kms_plane_supports_format(plane, formats[i]))
--            return formats[i];
++{
 +    const bool    only_overlay = !g_strcmp0(g_getenv("COG_PLATFORM_DRM_CURSOR"), "overlay");
 +    const int64_t page_zpos = plane_property(drm_data.plane.obj_id, "zpos");
 +    uint32_t      cursor_plane = 0, overlay_plane = 0;
@@ -310,7 +552,10 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
 +/* Called for every end of a movement, never for each event: this waits for the screen. */
 +static void
 +cursor_draw(bool visible)
-+{
+ {
+-    for (int i = 0; i < G_N_ELEMENTS(formats); i++) {
+-        if (kms_plane_supports_format(plane, formats[i]))
+-            return formats[i];
 +    if (!cursor.cursor || cursor.failures >= CURSOR_MAX_FAILURES || (!visible && !cursor.visible))
 +        return;
 +
@@ -366,22 +611,22 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
 -    bool cursor_supported = drmSetClientCap(drm_data.fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) == 0;
 -    if (!cursor_supported) {
 -        g_warning("cursor not supported");
--        return FALSE;
++    if (drmSetClientCap(drm_data.fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1))
+         return FALSE;
 -    }
--
+ 
 -    cursor.device = kms_device_open(drm_data.fd);
 -    if (!cursor.device)
-+    if (drmSetClientCap(drm_data.fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1))
++    cursor.plane_id = find_cursor_plane();
++    if (!cursor.plane_id)
          return FALSE;
  
 -    cursor.plane = kms_device_find_plane_by_type(cursor.device, DRM_PLANE_TYPE_CURSOR, 0);
 -    if (!cursor.plane) {
 -        g_clear_pointer(&cursor.device, kms_device_free);
-+    cursor.plane_id = find_cursor_plane();
-+    if (!cursor.plane_id)
-         return FALSE;
+-        return FALSE;
 -    }
- 
+-
 -    uint32_t format = choose_format(cursor.plane);
 -    if (!format) {
 -        g_clear_pointer(&cursor.device, kms_device_free);
@@ -414,7 +659,19 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      return TRUE;
  }
  
-@@ -861,28 +963,16 @@
+@@ -680,9 +782,10 @@
+ static void
+ clear_egl (void)
+ {
++    /* In this order: libepoxy finds no function any more for a display that is terminated. */
++    eglReleaseThread ();
+     if (egl_data.display != EGL_NO_DISPLAY)
+         eglTerminate (egl_data.display);
+-    eglReleaseThread ();
+ }
+ 
+ static gboolean
+@@ -861,28 +964,16 @@
  static void
  input_handle_pointer_motion_event(struct libinput_event_pointer *pointer_event, bool absolute)
  {
@@ -448,7 +705,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  
      struct wpe_input_pointer_event event = {
          .type = wpe_input_pointer_event_type_motion,
-@@ -891,27 +981,37 @@
+@@ -891,27 +982,37 @@
          .y = cursor.y,
          .button = 0,
          .state = 0,
@@ -492,7 +749,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      };
  
      wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
-@@ -1196,12 +1296,22 @@
+@@ -1196,12 +1297,22 @@
  
          libinput_event_destroy (event);
      }
@@ -516,7 +773,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
  }
  
  static void
-@@ -1427,8 +1537,10 @@
+@@ -1427,8 +1538,10 @@
  
      if (g_getenv ("COG_PLATFORM_DRM_CURSOR")) {
          if (!init_cursor ()) {
@@ -528,7 +785,7 @@ Upstream-Status: Pending [cog 0.18 is "legacy" for its makers and gets fixes onl
      }
  
      if (!init_gbm ()) {
-@@ -1507,13 +1619,13 @@
+@@ -1507,13 +1620,13 @@
  
      g_idle_remove_by_data(&wpe_view_data);
  

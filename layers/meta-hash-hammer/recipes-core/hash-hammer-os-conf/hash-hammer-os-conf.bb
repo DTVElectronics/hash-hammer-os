@@ -17,6 +17,7 @@ SRC_URI = " \
     file://oom-miner.conf \
     file://oom-influxdb.conf \
     file://display-fb.conf \
+    file://wired-hostname.conf \
 "
 S = "${UNPACKDIR}"
 
@@ -44,6 +45,8 @@ do_install() {
         ${D}${systemd_unitdir}/resolved.conf.d/10-hash-hammer-os.conf
     install -D -m 0644 ${S}/10-hash-hammer-end1.link \
         ${D}${systemd_unitdir}/network/10-hash-hammer-end1.link
+    install -D -m 0644 ${S}/wired-hostname.conf \
+        ${D}${systemd_unitdir}/network/80-wired.network.d/10-hash-hammer-os.conf
 
     # A miner must never sleep: it would stop mining and drop off the network,
     # and nobody is there to wake it.

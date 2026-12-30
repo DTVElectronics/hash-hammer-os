@@ -5,7 +5,7 @@ hash-hammer-ui (web UI + its public/ assets), hash-hammer-rollback, the \
 ExecStopPost power-off guard, the systemd units, the DRM udev rule and the \
 default configs. The binaries are installed byte-for-byte as signed; nothing \
 is compiled here."
-HOMEPAGE = "https://github.com/DanielWarloch/hash-hammer"
+HOMEPAGE = "https://github.com/DTVElectronics/hash-hammer"
 LICENSE = "GPL-3.0-only"
 # The bundle's own LICENSE file (a reflowed GPL-3.0 text, hence not the
 # common-licenses md5).

@@ -9,6 +9,7 @@ image with the kernel, the miner software and its database.
 | Linux | 6.18 (linux-yocto) |
 | U-Boot | 2026.01 |
 | WPE WebKit | 2.54, the browser for a monitor on HDMI (`docs/hdmi.md`) |
+| Tailscale | 1.106.6, remote access, off until the owner connects (`docs/remote-access.md`) |
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
 **State:** first start on a real board on 2026-12-29 (network, front panel, chip
@@ -74,5 +75,7 @@ missing (`HH_REQUIRED_KCONFIG` in the kernel recipe).
   (address, does the miner run, last error).
 - `recipes-graphics/hash-hammer-tv`: the page `/tv` on a monitor at HDMI, with the browser
   settings in `recipes-browser/` (`docs/hdmi.md`).
+- `recipes-support/tailscale`: access from outside (`docs/remote-access.md`).
+- `recipes-core/hash-hammer-button`: the button on the case (`docs/os-update.md`).
 - `recipes-core/hash-hammer-os-conf`: limits, watchdog, restart after a crash.
 - `recipes-core/hash-hammer-setup-readme`: the text an owner finds on that drive.

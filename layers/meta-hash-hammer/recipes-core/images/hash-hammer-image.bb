@@ -23,6 +23,7 @@ IMAGE_INSTALL = " \
     hash-hammer-button \
     hash-hammer-ssh \
     hash-hammer-tv \
+    tailscale \
     ${HH_BASE_TOOLS} \
     ${HH_SUPPORT_TOOLS} \
 "

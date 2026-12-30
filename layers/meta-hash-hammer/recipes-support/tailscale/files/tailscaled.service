@@ -1,0 +1,28 @@
+[Unit]
+Description=Remote access (Tailscale)
+Documentation=https://tailscale.com/docs/
+# Off until the dashboard's Remote access page makes this folder. So it is enabled in
+# every system, and an update of the system cannot switch remote access off.
+ConditionPathExists=/var/lib/tailscale
+Wants=network-pre.target
+After=network-pre.target systemd-networkd.service systemd-resolved.service
+
+[Service]
+# No logs to Tailscale. The filter is set through nftables (no iptables here).
+Environment=TS_NO_LOGS_NO_SUPPORT=true TS_DEBUG_FIREWALL_MODE=nftables
+ExecStart=/usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641
+ExecStopPost=/usr/sbin/tailscaled --cleanup
+Type=notify
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=tailscale
+StateDirectory=tailscale
+StateDirectoryMode=0700
+CacheDirectory=tailscale
+CacheDirectoryMode=0700
+# Mining goes first, when the memory runs out and when the processor is busy.
+OOMScoreAdjust=400
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

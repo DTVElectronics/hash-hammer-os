@@ -19,9 +19,12 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 # i.e. <repo>/downloads/hash-hammer-bundle/ with this repo's local.conf.
 # To move to a new release: copy the new tarball there, then update
 # HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
-# hash-hammer-bundle_<describe with - replaced by +>.bb (that sets PV).
-HH_BUNDLE_VERSION = "0.3.4"
-HH_BUNDLE_SHA256 = "f0b9fda5e7bb97c239ff5b356ddb8f0bfada5bc301783e0b04bf8b1d50fef73f"
+# hash-hammer-bundle_<version>.bb.
+# scripts/make-dev-bundle.sh sets these two and HH_BUNDLE_KEY for development programs.
+HH_BUNDLE_VERSION ?= "0.3.4"
+HH_BUNDLE_SHA256 ?= "f0b9fda5e7bb97c239ff5b356ddb8f0bfada5bc301783e0b04bf8b1d50fef73f"
+
+PV = "${@d.getVar('HH_BUNDLE_VERSION').replace('-', '+')}"
 
 HH_BUNDLE_NAME = "hash-hammer-bundle-${HH_BUNDLE_VERSION}-aarch64-unknown-linux-gnu"
 HH_BUNDLE_DIR ?= "${DL_DIR}/hash-hammer-bundle"
@@ -29,7 +32,8 @@ FILESEXTRAPATHS:prepend = "${HH_BUNDLE_DIR}:"
 
 # vendor-release.pub: the release signing key (raw ed25519, base64), copied
 # from the main repo's keys/vendor-release.pub.
-SRC_URI = "file://${HH_BUNDLE_NAME}.tar.gz file://vendor-release.pub"
+HH_BUNDLE_KEY ?= "vendor-release.pub"
+SRC_URI = "file://${HH_BUNDLE_NAME}.tar.gz file://${HH_BUNDLE_KEY}"
 S = "${UNPACKDIR}/${HH_BUNDLE_NAME}"
 
 COMPATIBLE_HOST = "aarch64.*-linux"
@@ -62,6 +66,8 @@ inherit systemd
 # tree hash against the manifest (same checks as the main repo's
 # scripts/verify-bundle.sh). Any mismatch fails the build.
 do_configure() {
+    [ "${HH_BUNDLE_KEY}" = vendor-release.pub ] \
+        || bbwarn "development programs (${HH_BUNDLE_VERSION}): do not give this image to an owner"
     tarball="${HH_BUNDLE_DIR}/${HH_BUNDLE_NAME}.tar.gz"
     got=$(sha256sum "$tarball" | cut -d' ' -f1)
     if [ "$got" != "${HH_BUNDLE_SHA256}" ]; then
@@ -71,15 +77,15 @@ do_configure() {
     cd ${S}
     v=${WORKDIR}/verify
     rm -rf $v && mkdir -p $v
-    tr -d '[:space:]' < ${UNPACKDIR}/vendor-release.pub | openssl base64 -d -A > $v/pub.raw
-    [ "$(wc -c < $v/pub.raw)" -eq 32 ] || bbfatal "vendor-release.pub is not a raw 32-byte ed25519 key"
+    tr -d '[:space:]' < ${UNPACKDIR}/${HH_BUNDLE_KEY} | openssl base64 -d -A > $v/pub.raw
+    [ "$(wc -c < $v/pub.raw)" -eq 32 ] || bbfatal "${HH_BUNDLE_KEY} is not a raw 32-byte ed25519 key"
     # SubjectPublicKeyInfo DER prefix for ed25519 (RFC 8410) + the raw key.
     { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; cat $v/pub.raw; } > $v/pub.der
     openssl pkey -pubin -inform DER -in $v/pub.der -out $v/pub.pem
     openssl base64 -d -A -in manifest.json.sig -out $v/sig.bin
     openssl pkeyutl -verify -pubin -inkey $v/pub.pem -rawin \
         -in manifest.json -sigfile $v/sig.bin \
-        || bbfatal "manifest.json signature does not verify against vendor-release.pub"
+        || bbfatal "manifest.json signature does not verify against ${HH_BUNDLE_KEY}"
 
     grep -q "\"bundle_version\": *\"${HH_BUNDLE_VERSION}\"" manifest.json \
         || bbfatal "manifest bundle_version is not ${HH_BUNDLE_VERSION}"

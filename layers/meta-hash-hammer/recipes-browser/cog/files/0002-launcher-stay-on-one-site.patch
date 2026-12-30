@@ -1,0 +1,139 @@
+Subject: [PATCH] launcher: stay on one site
+
+For a browser on the screen of a device that shows only its own pages:
+COG_ONLY_SITE (the start of every allowed address) refuses all other addresses, file://
+too, and all downloads, and ends the program when a page cannot be loaded, instead of
+showing an error page for ever. COG_USER_SCRIPT runs a script file in every page: only
+for tests, the service does not set it.
+COG_NO_HUGE_PAGES turns transparent huge pages off for the engine: a third less memory.
+Without these variables nothing changes.
+
+Upstream-Status: Inappropriate [for this device]
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -256,13 +256,93 @@
+     return s_once.retval;
+ }
+ 
++static gboolean only_site_allows(const char *uri);
++
+ static void *
+ on_web_view_create(WebKitWebView *web_view, WebKitNavigationAction *action)
+ {
+-    webkit_web_view_load_request(web_view, webkit_navigation_action_get_request(action));
++    WebKitURIRequest *request = webkit_navigation_action_get_request(action);
++    if (only_site_allows(webkit_uri_request_get_uri(request)))
++        webkit_web_view_load_request(web_view, request);
+     return NULL;
+ }
+ 
++/*
++ * COG_ONLY_SITE, for example "http://127.0.0.1/": the browser of a device that shows its own
++ * pages. No other address opens, nothing is downloaded, and the program ends when a page
++ * cannot be loaded, so that whoever started it can wait for the site and start it again.
++ * COG_USER_SCRIPT: a script file that runs in every page, to see in a test what a page sees.
++ */
++static gboolean
++only_site_allows(const char *uri)
++{
++    const char *site = g_getenv("COG_ONLY_SITE");
++    return !site || (uri && (g_str_has_prefix(uri, site) || !strcmp(uri, "about:blank") || !strcmp(uri, "about:srcdoc")));
++}
++
++static gboolean
++on_only_site_decide_policy(WebKitWebView *web_view G_GNUC_UNUSED, WebKitPolicyDecision *decision,
++                           WebKitPolicyDecisionType type, void *data G_GNUC_UNUSED)
++{
++    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
++        if (webkit_response_policy_decision_is_mime_type_supported(WEBKIT_RESPONSE_POLICY_DECISION(decision)))
++            return FALSE;
++        g_message("not shown: a file this browser cannot display");
++        webkit_policy_decision_ignore(decision);
++        return TRUE;
++    }
++
++    WebKitNavigationAction *action =
++        webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
++    if (only_site_allows(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action))))
++        return FALSE;
++    g_message("not opened: an address outside of this site");
++    webkit_policy_decision_ignore(decision);
++    return TRUE;
++}
++
++static void
++on_only_site_download(WebKitNetworkSession *session G_GNUC_UNUSED, WebKitDownload *download, void *data G_GNUC_UNUSED)
++{
++    g_message("not downloaded: this browser keeps no files");
++    webkit_download_cancel(download);
++}
++
++static gboolean
++on_only_site_load_failed(WebKitWebView *web_view G_GNUC_UNUSED, WebKitLoadEvent event G_GNUC_UNUSED,
++                         const char *uri G_GNUC_UNUSED, GError *error, void *data G_GNUC_UNUSED)
++{
++    /* What the functions above refused, or a new page before the old one was there. */
++    if (error->domain == WEBKIT_POLICY_ERROR || g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED))
++        return TRUE;
++    g_printerr("the page does not load: %s\n", error->message);
++    exit(EXIT_FAILURE);
++}
++
++static void
++setup_only_site(CogLauncher *self, WebKitWebView *web_view)
++{
++    if (g_getenv("COG_ONLY_SITE")) {
++        g_signal_connect(web_view, "decide-policy", G_CALLBACK(on_only_site_decide_policy), NULL);
++        g_signal_connect(web_view, "load-failed", G_CALLBACK(on_only_site_load_failed), NULL);
++        g_signal_connect(self->network_session, "download-started", G_CALLBACK(on_only_site_download), NULL);
++    }
++
++    const char *path = g_getenv("COG_USER_SCRIPT");
++    if (path) {
++        g_autoptr(GError) error = NULL;
++        g_autofree char  *source = NULL;
++        if (!g_file_get_contents(path, &source, NULL, &error)) {
++            g_warning("cannot read the script: %s", error->message);
++            return;
++        }
++        WebKitUserScript *script = webkit_user_script_new(source, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                                          WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
++        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(web_view), script);
++        webkit_user_script_unref(script);
++    }
++}
++
+ static WebKitWebView *
+ cog_launcher_create_view(CogLauncher *self, CogShell *shell)
+ {
+@@ -313,6 +393,7 @@
+     }
+ 
+     g_signal_connect(web_view, "create", G_CALLBACK(on_web_view_create), NULL);
++    setup_only_site(self, web_view);
+ 
+     if (platform) {
+         cog_platform_init_web_view(platform, web_view);
+--- a/launcher/cog.c
++++ b/launcher/cog.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include "cog-launcher.h"
++#include <errno.h>
++#include <sys/prctl.h>
+ 
+ static void
+ print_module_info(GIOExtension *extension, void *userdata G_GNUC_UNUSED)
+@@ -21,6 +23,10 @@
+ int
+ main(int argc, char *argv[])
+ {
++    /* The processes of the engine inherit this. With 4 KiB pages they need about a third less memory. */
++    if (g_getenv("COG_NO_HUGE_PAGES") && prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0))
++        g_warning("huge pages stay on: %s", g_strerror(errno));
++
+     g_set_application_name("Cog");
+     cog_modules_add_directory(g_getenv("COG_MODULEDIR") ?: COG_MODULEDIR);
+ 

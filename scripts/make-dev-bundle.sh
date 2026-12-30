@@ -37,6 +37,22 @@ mkdir -p "$bin" "$tmp/web"
 cp "$tmp/out/hash-hammer" "$tmp/out/hash-hammer-display" "$bin/"
 cp "$tmp/out/hash-hammer-ui" "$tmp/web/server"
 cp -r "$tmp/out/public" "$tmp/web/public"
+# The development build never deletes the files of older builds (12 MB each time).
+# Keep what the page or the server program names, and what those files name.
+(
+    cd "$tmp/web/public/assets"
+    ls -p | grep -v / | grep -- '-dxh' > "$tmp/all"
+    cat ../index.html "$tmp/web/server" | LC_ALL=C grep -aoFf "$tmp/all" | sort -u > "$tmp/keep"
+    while :; do
+        n=$(wc -l < "$tmp/keep")
+        { cat "$tmp/keep"; xargs cat < "$tmp/keep" | LC_ALL=C grep -aoFf "$tmp/all"; } | sort -u > "$tmp/keep2"
+        mv "$tmp/keep2" "$tmp/keep"
+        [ "$(wc -l < "$tmp/keep")" != "$n" ] || break
+    done
+    grep -q '\.wasm$' "$tmp/keep" || die "no web program (.wasm) found in the page"
+    grep -vxFf "$tmp/keep" "$tmp/all" | xargs -r rm --
+    echo "web files: $(wc -l < "$tmp/keep") of $(wc -l < "$tmp/all") are in use"
+)
 # dev-deploy does not build the update watchdog. Take it from the newest release-like
 # bundle in dist/ whose source for it is the same.
 for b in $(ls -t "$src"/dist/hash-hammer-bundle-*-$target.tar.gz 2>/dev/null); do

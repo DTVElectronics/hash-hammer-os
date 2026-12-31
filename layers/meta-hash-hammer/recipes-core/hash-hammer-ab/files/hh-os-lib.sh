@@ -7,6 +7,11 @@ booted_slot() { sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline; }
 other_slot() { case "$1" in A) echo B ;; B) echo A ;; esac; }
 os_build() { sed -n 's/^BUILD_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release; }
 env_get() { fw_printenv -n "$1" 2>/dev/null; }
+# Can the settings of the boot loader be read? When they cannot (shortly after the start
+# their partition may not be there yet), fw_printenv takes the built-in ones and reports
+# success: every variable of ours is then empty, also hh_trial. The boot loader writes
+# BOOT_ORDER at every start.
+env_readable() { [ -n "$(env_get BOOT_ORDER)" ]; }
 # The system the boot loader looks at first.
 first_slot() { env_get BOOT_ORDER | cut -d' ' -f1; }
 

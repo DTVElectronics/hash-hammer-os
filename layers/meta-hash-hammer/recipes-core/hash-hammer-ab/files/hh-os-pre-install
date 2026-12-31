@@ -4,6 +4,7 @@
 slot=$(booted_slot)
 [ -n "$slot" ] || { echo "not started by the A/B boot loader"; exit 1; }
 [ ! -e /run/hash-hammer-os/no-data ] || { echo "the data partition cannot be used"; exit 1; }
+env_readable || { echo "the settings of the boot loader cannot be read"; exit 1; }
 [ "$(env_get hh_trial)" != "$slot" ] || { echo "the running system is still on trial, try again in some minutes"; exit 1; }
 
 # Read the whole file once, every block is checked: a damaged download must not cost
@@ -21,4 +22,6 @@ echo "$now" > $OS/health-before
 rm -f /data/os/last-update
 sync
 # From here on hh-os-confirm knows that a new system is on trial.
-fw_setenv hh_trial "$(other_slot "$slot")"
+other=$(other_slot "$slot")
+fw_setenv hh_trial "$other"
+[ "$(env_get hh_trial)" = "$other" ] || { echo "the settings of the boot loader cannot be written"; exit 1; }

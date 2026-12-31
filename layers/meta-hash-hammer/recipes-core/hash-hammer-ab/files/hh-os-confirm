@@ -19,6 +19,13 @@ LIMIT=${HH_CONFIRM_LIMIT:-900}
 slot=$(booted_slot)
 [ -n "$slot" ] || { echo "not started by the A/B boot loader, nothing to do"; exit 0; }
 other=$(other_slot "$slot")
+# Never judge without them: a new system would pass for a proven one.
+waited=0
+until env_readable; do
+    [ $waited != 20 ] || echo "the settings of the boot loader cannot be read, waiting"
+    waited=$((waited + 1))
+    sleep 1
+done
 trial=$(env_get hh_trial)
 
 good() {

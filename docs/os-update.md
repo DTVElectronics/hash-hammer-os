@@ -50,6 +50,8 @@ written).
 2. `hh-os-confirm` watches a **new** system: the web page answers and the miner is
    healthy, 90 seconds without a break, within 15 minutes. Then it is confirmed. If
    not, the miner restarts with the old system.
+   It waits until the settings of the boot loader can be read: right after a start their
+   partition can be missing for a moment (`scripts/test/confirm_test.sh`).
 3. The new system never has to be better than the old one was: with a board fault
    before the update, the miner only has to answer.
 4. A **confirmed** system is confirmed again at every start as soon as it is up. A

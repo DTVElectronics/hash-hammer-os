@@ -21,6 +21,12 @@ TXT
 slot=$(booted_slot)
 other=$(other_slot "$slot")
 
+# One change at a time: from the web page and from the console.
+alone() {
+    exec 9> $LOCK
+    flock -n 9 || { echo "An update is being installed already." >&2; exit 1; }
+}
+
 case "${1:-status}" in
     status)
         . /etc/os-release
@@ -35,18 +41,28 @@ case "${1:-status}" in
     install)
         [ -f "${2:-}" ] || { echo "No such file: ${2:-}" >&2; usage 1; }
         file=$(readlink -f "$2")
+        alone
+        trial=$(env_get hh_trial)
         rauc install "$file" || {
-            # Nothing was switched: forget the trial.
-            [ "$(env_get hh_trial)" != "$other" ] || [ "$(first_slot)" = "$other" ] || fw_setenv hh_trial
+            # Nothing was switched: forget the trial. But not one from before: RAUC goes
+            # on with an installation when the program that asked for it has died, and that
+            # system has to be watched.
+            [ "$trial" = "$other" ] || [ "$(env_get hh_trial)" != "$other" ] \
+                || [ "$(first_slot)" = "$other" ] || fw_setenv hh_trial
             echo "NOT installed. The miner goes on with the system it has." >&2
             exit 1
         }
         if [ "${3:-}" = --restart ]; then echo "Installed. Restarting."; systemctl reboot
         else echo "Installed. It starts at the next restart (sudo reboot)."; fi ;;
     go-back)
+        alone
         [ "$(env_get hh_trial)" != "$other" ] || { echo "A new system waits for its first start; restart instead." >&2; exit 1; }
         dumpe2fs -h "/dev/disk/by-partlabel/rootfs$other" >/dev/null 2>&1 \
             || { echo "There is no other system on the card." >&2; exit 1; }
+        # RAUC takes the tries away before it writes a system, hh-os-confirm when one
+        # does not work.
+        [ "$(env_get "BOOT_${other}_LEFT")" != 0 ] \
+            || { echo "The other system did not work, or was not written completely." >&2; exit 1; }
         fw_setenv hh_trial
         rauc status mark-active other \
             && write_result result=went-back "running=$(os_build)" "reason=The owner went back to the previous system." \

@@ -59,6 +59,9 @@ written).
 
 `MINER-STATUS.txt` on the setup drive says when an update failed.
 
+Only one update is installed at a time. `go-back` refuses a system without tries left: it
+did not work, or it was not written completely.
+
 ## What belongs to the system and what to the owner
 
 `hh-preinit` lays the owner's files over the read-only system (overlayfs, under

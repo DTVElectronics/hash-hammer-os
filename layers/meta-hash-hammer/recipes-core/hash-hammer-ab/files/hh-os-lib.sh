@@ -2,6 +2,9 @@
 # Shared by hh-os-confirm, hh-os-update and the updater's pre-install step.
 OS=/data/os
 RESULT=$OS/last-update
+# Held by hh-os-update while it changes which system starts.
+# shellcheck disable=SC2034
+LOCK=/run/hash-hammer-os/update.lock
 
 booted_slot() { sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline; }
 other_slot() { case "$1" in A) echo B ;; B) echo A ;; esac; }

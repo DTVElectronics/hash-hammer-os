@@ -142,3 +142,11 @@ see the restart), and power cuts.
 - Reading the update straight from a web server, and only the changed parts of it
   (RAUC can do both; the kernel is ready for the first).
 - The owner's own authority, so that owners can install changed systems (GPLv3).
+
+## The start logo of an upside-down miner
+
+"Which way up" in the settings of the front panel turns its picture at once. The logo at the
+start comes from the kernel, which knows its direction from the device tree. So each system
+has a second device tree, `/boot/turned-<name>.dtb`, and `hh-panel-turn` tells the boot
+loader (`hh_load_fdt`) to try that one first. It takes effect at the next start. A system
+without that file starts with its normal one.

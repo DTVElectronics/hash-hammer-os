@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * For a miner that stands or hangs upside down: the same, with the front panel turned
+ * by 180 degrees, so that the logo at the start is upright too. Chosen by hh-panel-turn;
+ * its name must stay "turned-" and the name of the normal one.
+ */
+#include "rk3566-hash-hammer.dts"
+
+&spi3 {
+	display@0 {
+		rotate = <0>;
+	};
+};

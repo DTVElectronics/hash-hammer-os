@@ -1,0 +1,32 @@
+#!/bin/sh
+# hh-panel-turn: turns the start logo with the picture of the front panel ("Which way
+# up" on the web page, display.upside_down in display.json), from the next start.
+#
+# The logo comes from the kernel long before any settings can be read, and its direction
+# from the device tree. So the boot loader loads another device tree of the same system,
+# /boot/turned-<name>. A system without that file starts with its normal one.
+set -u
+. "${HH_OS_LIB:-/usr/libexec/hash-hammer-os/hh-os-lib.sh}"
+CONFIG=${HH_DISPLAY_CONFIG:-/etc/hash-hammer/display.json}
+# As in recipes-bsp/u-boot/files/hash-hammer.env, for the boot loader to fill in.
+# shellcheck disable=SC2016
+NORMAL='load ${hh_from} ${fdt_addr_r} /boot/${hh_fdt}'
+# shellcheck disable=SC2016
+TURNED='load ${hh_from} ${fdt_addr_r} /boot/turned-${hh_fdt} || '$NORMAL
+
+want=normal
+grep -Eq '"upside_down"[[:space:]]*:[[:space:]]*true' "$CONFIG" 2>/dev/null && want=turned
+
+waited=0
+until env_readable; do
+    [ $waited -lt 120 ] || { echo "the settings of the boot loader cannot be read"; exit 1; }
+    waited=$((waited + 1))
+    sleep 1
+done
+case "$(env_get hh_load_fdt)" in
+    */boot/turned-*) have=turned ;;
+    *) have=normal ;;
+esac
+[ $want != $have ] || exit 0
+if [ $want = turned ]; then fw_setenv hh_load_fdt "$TURNED"; else fw_setenv hh_load_fdt "$NORMAL"; fi || exit 1
+echo "start logo from the next start: $want"

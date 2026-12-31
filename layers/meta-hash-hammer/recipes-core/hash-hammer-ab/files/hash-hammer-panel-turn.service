@@ -1,0 +1,10 @@
+[Unit]
+Description=Hash Hammer OS: turn the start logo with the front panel
+ConditionKernelCommandLine=rauc.slot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hash-hammer-os/hh-panel-turn
+
+[Install]
+WantedBy=multi-user.target

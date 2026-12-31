@@ -5,17 +5,20 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 # defconfig; the .dts is copied into the tree in do_patch below.
 SRC_URI:append:hash-hammer = " \
     file://rk3566-hash-hammer.dts \
+    file://turned-rk3566-hash-hammer.dts \
     file://hash-hammer.cfg \
     file://hash-hammer-logo.ppm \
 "
 
 do_patch:append:hash-hammer() {
     dtsdir="${S}/arch/arm64/boot/dts/rockchip"
-    install -m 0644 "${UNPACKDIR}/rk3566-hash-hammer.dts" "$dtsdir/rk3566-hash-hammer.dts" || \
-        bbfatal "could not install rk3566-hash-hammer.dts into the kernel tree"
-    if ! grep -q 'rk3566-hash-hammer.dtb' "$dtsdir/Makefile"; then
-        printf '%s\n' 'dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3566-hash-hammer.dtb' >> "$dtsdir/Makefile"
-    fi
+    for board in rk3566-hash-hammer turned-rk3566-hash-hammer; do
+        install -m 0644 "${UNPACKDIR}/$board.dts" "$dtsdir/$board.dts" || \
+            bbfatal "could not install $board.dts into the kernel tree"
+        if ! grep -q " $board.dtb" "$dtsdir/Makefile"; then
+            printf '%s\n' "dtb-\$(CONFIG_ARCH_ROCKCHIP) += $board.dtb" >> "$dtsdir/Makefile"
+        fi
+    done
     # Our logo instead of the penguin: the picture on the front panel from the
     # first second until hash-hammer-display draws (files/make-logo.sh).
     install -m 0644 "${UNPACKDIR}/hash-hammer-logo.ppm" "${S}/drivers/video/logo/logo_linux_clut224.ppm" || \

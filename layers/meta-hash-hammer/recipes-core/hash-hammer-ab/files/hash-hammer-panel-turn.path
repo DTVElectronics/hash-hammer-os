@@ -1,0 +1,9 @@
+[Unit]
+Description=Hash Hammer OS: the settings of the front panel
+ConditionKernelCommandLine=rauc.slot
+
+[Path]
+PathChanged=/etc/hash-hammer/display.json
+
+[Install]
+WantedBy=multi-user.target

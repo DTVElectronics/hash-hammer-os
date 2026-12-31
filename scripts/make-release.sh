@@ -40,7 +40,9 @@ cp "$(readlink -f "$images/hash-hammer-image-hash-hammer.rootfs.manifest")" "$ou
 # Licence texts, and the source of the GPL and LGPL programs in the image with our
 # patches and recipes. Left out: tools that only run on the build PC, and the bundle of
 # prebuilt Hash Hammer programs, whose source is the commit named in SOURCE.txt.
-tar -C "$deploy" --owner=0 --group=0 -cJf "$out/$name-licenses.tar.xz" licenses
+# (-h: the folder of the image is a link with the full path on this PC.)
+tar -C "$deploy" --owner=0 --group=0 -h --exclude='*-bringup-*' --exclude='*.rootfs-2*' \
+    -cJf "$out/$name-licenses.tar.xz" licenses/allarch licenses/cortexa55 licenses/hash_hammer
 cat > "$out/SOURCE.txt" <<END
 Hash Hammer OS $version, build $build
 hash-hammer-os commit $(git -C "$here" rev-parse HEAD)

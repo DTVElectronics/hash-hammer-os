@@ -12,9 +12,9 @@ image with the kernel, the miner software and its database.
 | Tailscale | 1.106.6, remote access, off until the owner connects (`docs/remote-access.md`) |
 | Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
-**State:** first start on a real board on 2026-12-29 (network, front panel, chip
-line, pool). Since then the card has two systems and is updated as a whole; that is
-tested in the emulator, not yet on a board. See `docs/os-update.md`.
+**State:** it mines on a real miner since 2026-12-29. The card has two systems and is
+updated as a whole, from the web page of the miner (`docs/os-update.md`). The releases
+so far are test versions, signed with development keys (`docs/release.md`).
 
 ## Build
 
@@ -34,10 +34,14 @@ The signed Hash Hammer bundle is not downloaded by the build: copy
 `downloads/hash-hammer-bundle/` first. It comes from `just release` in the
 `hash-hammer` repository, or from a release there. The recipe checks the signature.
 
-To try programs that are not released yet, build them in a clean `hash-hammer` checkout
-with `scripts/dev-deploy.sh --build-only all`, then run
-`scripts/make-dev-bundle.sh <that checkout>` here. The next image has them, signed with
-a test key: never give it to an owner. Delete
+To try programs that are not released yet, build them in a clean `hash-hammer` checkout:
+
+- quick: `scripts/dev-deploy.sh --build-only all` there, then
+  `scripts/make-dev-bundle.sh <that checkout>` here;
+- as in a release: `just release` there, then
+  `scripts/use-test-bundle.sh <that checkout> <the bundle in its dist/>` here.
+
+The next image has them, signed with a test key: never give it to an owner. Delete
 `build/hash-hammer/conf/dev-bundle.conf` to go back to the release.
 
 The images are in `build/hash-hammer/tmp/deploy/images/hash-hammer/`:
@@ -51,6 +55,8 @@ The images are in `build/hash-hammer/tmp/deploy/images/hash-hammer/`:
 For the first start on a board, `./build.sh hash-hammer-image-bringup` also makes an
 image with a root shell on the serial console. It is for the workbench only; never
 give it to an owner.
+
+How to make a release: `docs/release.md`.
 
 Don't edit recipes while a build runs. Keep `downloads/` and a second copy of it:
 some sources disappear from the internet.

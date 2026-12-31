@@ -12,8 +12,6 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 src=$(cd "${1:?usage: make-dev-bundle.sh <hash-hammer checkout>}" && pwd)
 out=${HH_DEV_CACHE:-$HOME/.cache/hash-hammer-dev}/out
-conf=$here/build/hash-hammer/conf
-dl=$here/downloads/hash-hammer-bundle
 target=aarch64-unknown-linux-gnu
 
 die() { echo "make-dev-bundle.sh: $*" >&2; exit 1; }
@@ -77,24 +75,4 @@ image=localhost/hash-hammer-dev-base:$(sed -n '/^FROM .* AS base/,/^FROM /p' "$s
 
 HASH_HAMMER_VERSION=$version SOURCE_DATE_EPOCH=$(git -C "$src" log -1 --format=%ct) DX_WEB_DIR=$tmp/web \
     bash "$tmp/src/scripts/package.sh" "$target" "$tmp/dist"
-bundle=hash-hammer-bundle-$version-$target.tar.gz
-
-key=$here/dev-keys/dev-bundle.key.pem
-if [ ! -f "$key" ]; then
-    mkdir -p "$here/dev-keys"
-    (umask 077; openssl genpkey -algorithm ED25519 -out "$key")
-fi
-bash "$tmp/src/scripts/sign-bundle.sh" "$tmp/dist/$bundle" "$key"
-# The raw 32 bytes in base64, like vendor-release.pub.
-openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 > "$dl/dev-bundle.pub"
-cp "$tmp/dist/$bundle" "$tmp/dist/$bundle.sha256" "$dl/"
-
-mkdir -p "$conf"
-cat > "$conf/dev-bundle.conf" <<END
-# Written by scripts/make-dev-bundle.sh: development programs, not for owners.
-HH_BUNDLE_VERSION = "$version"
-HH_BUNDLE_SHA256 = "$(sha256sum "$dl/$bundle" | cut -d' ' -f1)"
-HH_BUNDLE_KEY = "dev-bundle.pub"
-END
-grep -qs '^include conf/dev-bundle.conf' "$conf/auto.conf" || echo 'include conf/dev-bundle.conf' >> "$conf/auto.conf"
-echo "the next build uses $dl/$bundle"
+bash "$here/scripts/use-test-bundle.sh" "$src" "$tmp/dist/hash-hammer-bundle-$version-$target.tar.gz"

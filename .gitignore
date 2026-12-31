@@ -21,3 +21,6 @@ layers/meta-hash-hammer/recipes-hashhammer/**/files/*.tar.zst
 
 # Finished images copied out of build/
 /images-*/
+
+# Files of a release (scripts/make-release.sh)
+/release-*/

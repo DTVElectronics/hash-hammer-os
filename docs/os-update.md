@@ -22,6 +22,13 @@ save the settings (web page, Backup), write the new image, restore.
 
 ## Install an update
 
+On the miner's web page: Settings, Firmware & updates. **Check now** looks for a newer
+release of this repository, with test versions only when they are switched on. A
+`.raucb` file from your computer goes under "For experts". The same page goes back to the
+other system.
+
+Or over SSH:
+
 ```bash
 scp update.raucb hhadmin@<address>:
 ssh hhadmin@<address> sudo hh-os-update install update.raucb --restart
@@ -130,7 +137,6 @@ see the restart), and power cuts.
 
 ## Later
 
-- An "operating system" entry on the web page's update page (`hash-hammer-update-server`).
 - Reading the update straight from a web server, and only the changed parts of it
   (RAUC can do both; the kernel is ready for the first).
 - The owner's own authority, so that owners can install changed systems (GPLv3).

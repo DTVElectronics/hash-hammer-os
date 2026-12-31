@@ -32,6 +32,20 @@ build=$(from_card /usr/lib/os-release | sed -n 's/^BUILD_ID="\(.*\)"$/\1/p')
 grep -q "\"bundle_version\": *\"$version\"" <<< "$(from_card /opt/hash-hammer/manifest.json)" \
     || die "the Hash Hammer programs in the image are not $version"
 
+# Who can sign updates for a miner with this image. It can never be taken back: every
+# miner with the development authority takes updates from whoever has that key.
+authority() { from_card /usr/lib/rauc/ca.cert.pem | openssl storeutl -noout -text -certs /dev/stdin | grep 'Subject:'; }
+names=$(authority) || die "the image has no authority for updates (/usr/lib/rauc/ca.cert.pem)"
+if [[ $version == *-* ]]; then
+    ! grep -qi development <<< "$names" \
+        || echo "NOTE: this version trusts the development key for updates. Publish it as a pre-release only."
+else
+    ! grep -qi development <<< "$names" \
+        || die "the image trusts the development key for updates (docs/os-update.md, Keys)"
+    [ ! -e "$here/build/hash-hammer/conf/dev-bundle.conf" ] \
+        || die "the programs are signed with a test key: delete conf/dev-bundle.conf and build again"
+fi
+
 mkdir "$out"
 cp "$update" "$out/$name.raucb"
 cp "$card" "$out/$name.img.xz"

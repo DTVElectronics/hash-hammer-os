@@ -1,0 +1,32 @@
+# The scripts that run on the miner before and after an update, and those of a release.
+# No build of the OS: that takes hours and more disk than a runner has.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Syntax and shellcheck
+        run: |
+          set -eu
+          # Everything that starts with a line for sh or bash, but not `setup` (also for zsh).
+          git ls-files | grep -v '^setup$' | while read -r f; do
+              if head -c 40 "$f" | head -n 1 | grep -qa '^#!.*sh$'; then echo "$f"; fi
+          done > /tmp/scripts
+          cat /tmp/scripts
+          while read -r f; do bash -n "$f"; done < /tmp/scripts
+          xargs shellcheck -S error < /tmp/scripts
+      - name: Tests
+        run: |
+          set -eu
+          for t in scripts/test/*_test.sh; do
+              echo "== $t"
+              case "$(head -n 1 "$t")" in *bash) bash "$t" ;; *) sh "$t" ;; esac
+          done

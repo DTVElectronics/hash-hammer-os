@@ -27,7 +27,7 @@ SYSTEMD_SERVICE:${PN} = "hash-hammer-os-confirm.service hash-hammer-panel-turn.s
 SYSTEMD_AUTO_ENABLE = "enable"
 
 RDEPENDS:${PN} = "rauc u-boot-fw-utils u-boot-env curl coreutils sed grep gawk findutils \
-    util-linux-sfdisk util-linux-partx util-linux-mount util-linux-umount util-linux-mountpoint \
+    util-linux-flock util-linux-sfdisk util-linux-partx util-linux-mount util-linux-umount util-linux-mountpoint \
     e2fsprogs-mke2fs e2fsprogs-e2fsck e2fsprogs-tune2fs e2fsprogs-dumpe2fs"
 
 do_install() {

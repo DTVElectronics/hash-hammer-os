@@ -24,13 +24,19 @@ END
 cat > "$T/bin/rauc" <<END
 #!/bin/sh
 echo "\$*" >> "$T/rauc"
+[ ! -e "$T/rauc-fails" ] || { cat "$T/rauc-fails" >&2; exit 1; }
 END
-printf '#!/bin/sh\necho "systemctl $*" >> "%s/rauc"\n' "$T" > "$T/bin/systemctl"
+cat > "$T/bin/systemctl" <<END
+#!/bin/sh
+echo "systemctl \$*" >> "$T/rauc"
+END
+printf '#!/bin/sh\necho 0\n' > "$T/bin/id"; printf '#!/bin/sh\n' > "$T/bin/dumpe2fs"
 printf '#!/bin/sh\n' > "$T/bin/sync"; printf '#!/bin/sh\nexec /bin/sleep 0.01\n' > "$T/bin/sleep"
 chmod +x "$T/bin/"*
 cat > "$T/lib.sh" <<END
 . "$files/hh-os-lib.sh"
 OS=$T/os
+LOCK=$T/lock
 RESULT=\$OS/last-update
 booted_slot() { echo B; }
 os_build() { echo new; }
@@ -40,7 +46,7 @@ END
 
 # start <calls that cannot read the settings> <trial> <health>
 start() {
-    rm -rf "$T/os" "$T/rauc" "$T/readonly"; mkdir "$T/os"; : > "$T/rauc"; echo ok > "$T/os/health-before"
+    rm -rf "$T/os" "$T/rauc" "$T/readonly" "$T/rauc-fails"; mkdir "$T/os"; : > "$T/rauc"; echo ok > "$T/os/health-before"
     echo "$1" > "$T/late"; echo "$3" > "$T/health"
     printf 'BOOT_ORDER=B A\nBOOT_A_LEFT=6\nBOOT_B_LEFT=2\n' > "$T/env"
     [ -z "$2" ] || echo "hh_trial=$2" >> "$T/env"
@@ -49,7 +55,12 @@ confirm() {
     PATH="$T/bin:$PATH" HH_OS_LIB="$T/lib.sh" HH_CONFIRM_STEADY=0 HH_CONFIRM_LIMIT=0 \
         timeout 20 sh "$files/hh-os-confirm" > "$T/out" 2>&1
 }
-trial() { sed -n 's/^hh_trial=//p' "$T/env"; }
+trial() { get hh_trial; }
+get() { sed -n "s/^$1=//p" "$T/env"; }
+result() { sed -n "s/^$1=//p" "$T/os/last-update" 2>/dev/null; }
+# check <text> <command>...
+check() { text=$1; shift; if "$@"; then ok "$text"; else bad "$text"; cat "$T/out" "$T/rauc" "$T/env" "$T/os/last-update" 2>/dev/null; fi; }
+is() { [ "$1" = "$2" ] || { echo "     got '$1', want '$2'"; return 1; }; }
 
 for late in 0 1 5; do
     start $late B ok; confirm
@@ -67,6 +78,46 @@ for late in 0 1 5; do
     then ok "proven system is confirmed at once (settings late: $late)"
     else bad "proven system is confirmed at once (settings late: $late)"; cat "$T/out" "$T/rauc"; fi
 done
+
+# A new system that does not work must not count as proven at its next start, also when
+# the updater does not answer. The boot loader starts nothing without tries left.
+start 0 B none; echo "no answer" > "$T/rauc-fails"; confirm
+check "given up without the updater: no tries left" is "$(get BOOT_B_LEFT) $(trial)" "0 failed"
+check "given up without the updater: restart" grep -q "systemctl reboot" "$T/rauc"
+
+# The power goes away in between: the old system (A) runs, the new one had written why.
+as_a() { sed -i 's/echo B;/echo A;/' "$T/lib.sh"; confirm; sed -i 's/echo A;/echo B;/' "$T/lib.sh"; }
+start 0 B ok; sed -i 's/^BOOT_B_LEFT=.*/BOOT_B_LEFT=0/' "$T/env"
+printf 'result=failed\nreason=The miner did not work with the new system: none\n' > "$T/os/last-update"
+as_a
+check "the reason of the new system is kept" is "$(result reason)" "The miner did not work with the new system: none"
+check "and its trial is over" is "$(trial)" ""
+start 0 B ok; as_a
+check "a new system that never started" is "$(result result) $(result reason)" "failed The new system did not start."
+start 0 B ok; sed -i 's/^BOOT_ORDER=.*/BOOT_ORDER=A/' "$T/env"; as_a
+check "an interrupted installation" is "$(result result)" "interrupted"
+
+# hh-os-update: B runs.
+update() {
+    sed "s#^\. /usr/libexec.*#. $T/lib.sh#" "$files/hh-os-update" > "$T/update"
+    PATH="$T/bin:$PATH" sh "$T/update" "$@" > "$T/out" 2>&1
+}
+: > "$T/file"
+busy() { start 0 "$1" ok; echo "Already processing a different method" > "$T/rauc-fails"; }
+busy ""; update install "$T/file"
+check "an update that is refused leaves no trial" is "$? $(trial)" "1 "
+# The updater goes on with an installation when the program that asked for it has died.
+busy A; update install "$T/file"
+check "a second update does not end the trial of the first" is "$? $(trial)" "1 A"
+start 0 "" ok
+( flock 9; update install "$T/file"; echo "$?" > "$T/code" ) 9> "$T/lock"
+check "only one update at a time" is "$(cat "$T/code") $(cat "$T/rauc")" "1 "
+start 0 "" ok; update install "$T/file" --restart
+check "installs and restarts" is "$? $(tr '\n' ' ' < "$T/rauc")" "0 install $T/file systemctl reboot "
+start 0 "" ok; update go-back
+check "goes back" is "$? $(tr '\n' ' ' < "$T/rauc") $(result result)" "0 status mark-active other systemctl reboot  went-back"
+start 0 "" ok; sed -i 's/^BOOT_A_LEFT=.*/BOOT_A_LEFT=0/' "$T/env"; update go-back
+check "never goes back to a system that did not work or is half written" is "$? $(cat "$T/rauc")" "1 "
 
 # Before an update is written: B runs, A gets the new one.
 pre_install() {

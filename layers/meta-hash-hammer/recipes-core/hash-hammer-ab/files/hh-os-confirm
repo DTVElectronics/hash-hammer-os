@@ -39,7 +39,9 @@ if [ "$trial" != "$slot" ]; then
         fw_setenv hh_trial
     elif [ -n "$trial" ]; then
         if [ "$(first_slot)" = "$other" ]; then
-            write_result result=failed "running=$(os_build)" "reason=The new system did not start."
+            # It may have said itself why it gave up, before the power went away.
+            grep -qs '^result=failed' $RESULT \
+                || write_result result=failed "running=$(os_build)" "reason=The new system did not start."
             echo "the new system $other did not start; system $slot runs again"
             rauc status mark-bad other
         else
@@ -82,8 +84,13 @@ while :; do
     sleep 5
 done
 
+# In this order a power cut at any point ends with one of the two right answers: the new
+# system is tried again, or the old one starts and says what happened. Our own words to
+# the boot loader come before RAUC's: when RAUC does not answer, a system with tries left
+# and without a trial would count as a proven one at its next start.
 echo "the new system does not work ($health): back to system $other"
 write_result result=failed "gave_up=$(os_build)" "reason=The miner did not work with the new system: $health"
+fw_setenv "BOOT_${slot}_LEFT" 0
 fw_setenv hh_trial failed
-rauc status mark-bad booted
+rauc status mark-bad booted || echo "rauc did not answer, the counter is set directly"
 systemctl reboot

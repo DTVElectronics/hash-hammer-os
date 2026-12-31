@@ -20,7 +20,8 @@ Versions: `0.4.0-rc.1`, `0.4.0-rc.2`, `0.4.0`. A version with `-rc` is published
    day. Commit.
 4. `./build.sh hash-hammer-update`
 5. `scripts/make-release.sh <version> <hash-hammer commit>` collects the files in
-   `release-<version>/` and stops when something does not fit together:
+   `release-<version>/` and stops when something does not fit together. A version without
+   `-rc` must not trust the development key and must not have programs with a test key:
 
    | File | For |
    |---|---|
@@ -38,7 +39,9 @@ Versions: `0.4.0-rc.1`, `0.4.0-rc.2`, `0.4.0`. A version with `-rc` is published
 
 - An authority and a signing key that are not on a build PC (`docs/os-update.md`, Keys).
   Images with the development authority do not accept updates from it: cards with a test
-  version have to be written again.
+  version have to be written again. Or one more test version is a bridge: its
+  `ca.cert.pem` has both certificates, and it is signed with the development key. A
+  release after it has the new certificate only.
 - The source of the Hash Hammer programs at the commit in `SOURCE.txt` must be public, or
   be a file of the release.
 - Check the terms for passing on Rockchip's loader files (`rockchip-rkbin`).

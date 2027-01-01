@@ -26,11 +26,14 @@ chips), an SD card of 8 GB or more and a network cable.
    [latest release](https://github.com/DTVElectronics/hash-hammer-os/releases/latest).
 2. Write it to the card with balenaEtcher or Raspberry Pi Imager. Do not unpack it.
    Everything on the card is erased.
-3. Put the card into the miner, connect the network cable, switch on, and wait about
-   2 minutes.
-4. Open `http://<address>` in a browser. The front panel shows the address; without one, look
+3. **No front panel?** Put your public SSH key (a file ending in `.pub`) on the small drive
+   `HHSETUP` of the card now. Without a screen you read the PIN for your browser over SSH,
+   and login works with a key only (user `hhadmin`).
+4. Put the card into the miner, connect the network cable, switch on, and wait about
+   3 minutes.
+5. Open `http://<address>` in a browser. The front panel shows the address; without one, look
    in your router for a device called `hh-` and six letters or digits.
-5. Pair your browser and set your payout address. The page leads you through it.
+6. Pair your browser and set your payout address. The page leads you through it.
 
 **No web page?** Leave the miner on for 5 minutes, switch it off and put the card into a
 computer. `MINER-STATUS.txt` on the drive `HHSETUP` says the address and what is wrong.

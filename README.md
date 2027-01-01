@@ -52,7 +52,7 @@ restore it on the new one.
 
 ## What is tested
 
-0.4.0 mines on a real miner with one and with two 8-chip boards. Updates, going back, damaged
+0.4.0 mines on a real miner with two 8-chip boards. Updates, going back, damaged
 files and power cuts are tested in an emulator. **Not tested on real boards:** 4-chip boards with this version,
 more than two boards on one cable, and a power cut during an update. Each release says what
 was tested.

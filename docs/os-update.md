@@ -118,10 +118,16 @@ An update file is signed with ECDSA P-384 (RAUC, CMS). The miner trusts one auth
 - **Development:** `scripts/make-dev-keys.sh` makes an authority and a key in
   `dev-keys/` (not in git). The build warns that such an image must not be given to an
   owner.
-- **Release (not done yet):** an authority certificate for the owner's release key and
-  a signing certificate; the private key stays offline. Point `HH_OS_KEYS`,
-  `RAUC_KEY_FILE` and `RAUC_CERT_FILE` in `local.conf` to them. Changing the authority
-  later needs one update signed by the old one.
+- **Release:** `scripts/make-release-keys.sh <folder>` made the authority and the signing
+  key, once. Their public halves are in `keys/release/`; the two `.key.pem` files belong
+  to the owner and are never in git. `scripts/use-release-keys.sh <folder>` makes the next
+  images trust this authority and signs their update file.
+
+Changing the authority needs one update signed by the old one. That was done once: the
+update file of 0.4.0 is signed with the development key, so that miners with
+0.4.0-rc.1 to rc.6 take it. From 0.4.0 on a miner trusts the release authority only, and
+later versions are signed with its key. A miner that goes back to a test version installs
+the file of 0.4.0 again before a later one.
 
 The boot loader partitions are never updated in the field: a failed write there
 would need a USB cable and a PC. So a system brings its own kernel line and device

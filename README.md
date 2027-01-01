@@ -10,11 +10,11 @@ image with the kernel, the miner software and its database.
 | U-Boot | 2026.01 |
 | WPE WebKit | 2.54, the browser for a monitor on HDMI (`docs/hdmi.md`) |
 | Tailscale | 1.106.6, remote access, off until the owner connects (`docs/remote-access.md`) |
-| Hash Hammer | the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
+| Hash Hammer | 0.4.0, the signed release bundle named in `recipes-hashhammer/hash-hammer-bundle/` |
 
 **State:** it mines on a real miner since 2026-12-29. The card has two systems and is
-updated as a whole, from the web page of the miner (`docs/os-update.md`). The releases
-so far are test versions, signed with development keys (`docs/release.md`).
+updated as a whole, from the web page of the miner (`docs/os-update.md`). 0.4.0 is the
+first release for owners; the versions with `-rc` were test versions.
 
 ## Build
 

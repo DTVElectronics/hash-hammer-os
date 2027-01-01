@@ -21,8 +21,8 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=410f2c0bd162908079fda25264ad7b45"
 # HH_BUNDLE_VERSION and HH_BUNDLE_SHA256 below, and rename this file to
 # hash-hammer-bundle_<version>.bb.
 # scripts/make-dev-bundle.sh sets these two and HH_BUNDLE_KEY for development programs.
-HH_BUNDLE_VERSION ?= "0.3.4"
-HH_BUNDLE_SHA256 ?= "f0b9fda5e7bb97c239ff5b356ddb8f0bfada5bc301783e0b04bf8b1d50fef73f"
+HH_BUNDLE_VERSION ?= "0.4.0"
+HH_BUNDLE_SHA256 ?= "84101bdfcb01d8b1cbfaca81e58229a23c50966c240d866f7fc359fc4596bf66"
 
 PV = "${@d.getVar('HH_BUNDLE_VERSION').replace('-', '+')}"
 

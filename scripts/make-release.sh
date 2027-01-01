@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Collect the files of a release from the last build in release-<version>/:
 #
-#   scripts/make-release.sh <version> <hash-hammer commit in it>
+#   scripts/make-release.sh <version> <hash-hammer commit in it> [<its source file>]
+#
+# The source file is what scripts/source-archive.sh of hash-hammer writes. A version for
+# owners must have it.
 #
 # The version is DISTRO_VERSION and also the version of the Hash Hammer programs: the
 # update page of a miner compares the release tag v<version> with the version that runs.
@@ -10,6 +13,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 version=${1:?usage: make-release.sh <version> <hash-hammer commit>}
 commit=${2:?usage: make-release.sh <version> <hash-hammer commit>}
+source=${3:-}
 deploy=$here/build/hash-hammer/tmp/deploy
 images=$deploy/images/hash-hammer
 out=$here/release-$version
@@ -44,9 +48,15 @@ else
         || die "the image trusts the development key for updates (docs/os-update.md, Keys)"
     [ ! -e "$here/build/hash-hammer/conf/dev-bundle.conf" ] \
         || die "the programs are signed with a test key: delete conf/dev-bundle.conf and build again"
+    [ -n "$source" ] || die "a version for owners needs the source of its programs (third argument)"
+fi
+if [ -n "$source" ]; then
+    [ -f "$source" ] && [ "$(basename "$source")" = "hash-hammer-$version-source.tar.xz" ] \
+        || die "$source is not the file hash-hammer-$version-source.tar.xz"
 fi
 
 mkdir "$out"
+[ -z "$source" ] || cp "$source" "$out/"
 cp "$update" "$out/$name.raucb"
 cp "$card" "$out/$name.img.xz"
 cp "$(readlink -f "$images/hash-hammer-image-hash-hammer.rootfs.manifest")" "$out/$name-packages.txt"

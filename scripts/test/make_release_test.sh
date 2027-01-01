@@ -35,20 +35,25 @@ release-*/' > "$P/.gitignore"
     echo list > "$i/$n.manifest"
     touch -d '1 minute' "$i/hash-hammer-update-hash-hammer.raucb"
 }
-release() { bash "$P/scripts/make-release.sh" "$1" 0000000 > "$T/out" 2>&1; }
+echo source > "$T/hash-hammer-0.4.0-source.tar.xz"; echo source > "$T/other.tar.xz"
+release() { bash "$P/scripts/make-release.sh" "$1" 0000000 ${2:-} > "$T/out" 2>&1; }
+src=$T/hash-hammer-0.4.0-source.tar.xz
 
 project 0.4.0 "$T/owner.pem"
-check "a release" 'release 0.4.0 && (cd "$P/release-0.4.0" && sha256sum --quiet -c SHA256SUMS)'
+check "a release" 'release 0.4.0 "$src" && [ -f "$P/release-0.4.0/$(basename "$src")" ] && (cd "$P/release-0.4.0" && sha256sum --quiet -c SHA256SUMS)'
 project 0.4.0 "$T/owner.pem"
-check "another version than the image" '! release 0.4.1 && [ ! -e "$P/release-0.4.1" ]'
+check "another version than the image" '! release 0.4.1 "$src" && [ ! -e "$P/release-0.4.1" ]'
 for a in dev both; do
     project 0.4.0 "$T/$a.pem"
     check "a release for owners never trusts the development key ($a)" \
-        '! release 0.4.0 && grep -q "development" "$T/out" && [ ! -e "$P/release-0.4.0" ]'
+        '! release 0.4.0 "$src" && grep -q "development" "$T/out" && [ ! -e "$P/release-0.4.0" ]'
 done
 project 0.4.0-rc.5 "$T/dev.pem"
 check "a test version may, and says so" 'release 0.4.0-rc.5 && grep -q "NOTE.*development" "$T/out"'
 project 0.4.0 "$T/owner.pem"; touch "$P/build/hash-hammer/conf/dev-bundle.conf"
-check "a release for owners has the signed programs" '! release 0.4.0 && grep -q "dev-bundle.conf" "$T/out"'
+check "a release for owners has the signed programs" '! release 0.4.0 "$src" && grep -q "dev-bundle.conf" "$T/out"'
+project 0.4.0 "$T/owner.pem"
+check "a release for owners needs the source" '! release 0.4.0 && grep -q "source" "$T/out" && [ ! -e "$P/release-0.4.0" ]'
+check "and the right file" '! release 0.4.0 "$T/other.tar.xz" && [ ! -e "$P/release-0.4.0" ]'
 
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

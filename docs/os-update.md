@@ -17,9 +17,6 @@ Settings, statistics and logs are on a partition of their own that both use.
 The image file has `rootfsA` only. The first start (`hh-preinit`) gives it its full
 size and makes `rootfsB` and `data`. It needs a card of 8 GB or more.
 
-Cards written before 2026-12-29 have one large partition and cannot be converted:
-save the settings (web page, Backup), write the new image, restore.
-
 ## Install an update
 
 On the miner's web page: Settings, Firmware & updates. **Check now** looks for a newer
@@ -138,13 +135,14 @@ tree (`/boot/hh-boot.env`), and the boot loader only counts and loads.
 `./build.sh hash-hammer-update` makes the image and
 `hash-hammer-update-hash-hammer.raucb`, with the same system in both.
 
-Tested in the emulator (2026-12-29) with the boot logic above: first start, updates in
+Tested in the emulator before each release, with the boot logic above: first start, updates in
 both directions, missing kernel, crash at start, broken web page, wrong signature, wrong
 board, damaged file, power cuts in the first start, during the installation and in the
 first start of a new system, damaged counters, partition table and data partition.
 
-Still to do on a real miner: the same update there, the watchdog (stop the kernel and
-see the restart), and power cuts.
+On a real miner: updates from one release to the next, from the web page and from a file,
+and the way back. Still to do there: the watchdog (stop the kernel and see the restart),
+and power cuts during an update.
 
 ## Later
 

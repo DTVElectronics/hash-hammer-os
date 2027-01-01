@@ -4,21 +4,25 @@ A release has **one version**: `DISTRO_VERSION`, the version of the Hash Hammer 
 in the image, and the tag `v<version>` are the same. The miner's web page compares the
 tag with the version that runs, and takes the one file that ends in `.raucb`.
 
-Versions: `0.4.0-rc.1`, `0.4.0-rc.2`, `0.4.0`. A version with `-rc` is published as a
+Versions: `0.5.0-rc.1`, `0.5.0-rc.2`, `0.5.0`. A version with `-rc` is published as a
 **pre-release** on GitHub: miners see it only when the owner has switched on test versions.
+
+**Everything that is published must be signed with the release key, test versions too:** from
+0.4.0 on a miner takes nothing else, and a card with a published image must take the next
+version. The development key is only for cards on your own workbench.
 
 1. In a clean checkout of `hash-hammer`, build the programs. For a version for owners,
    pack its source first (`scripts/source-archive.sh` there) and build from that file:
    ```bash
-   HASH_HAMMER_VERSION=v0.4.0-rc.1 just release
+   HASH_HAMMER_VERSION=v0.5.0-rc.1 just release
    ```
 2. Here, take them into the image:
-   - test version: `scripts/use-release-keys.sh --back`, then
-     `scripts/use-test-bundle.sh <that checkout> <bundle in its dist/>`;
-   - for owners: sign the bundle with the release keys (`docs/release.md` of
+   - to publish it: sign the bundle with the release keys (`docs/release.md` of
      `hash-hammer`, with `--bridge`), copy it to `downloads/hash-hammer-bundle/`, set the
-     version and the hash in the recipe `hash-hammer-bundle`, and run
-     `scripts/use-release-keys.sh <folder with update.key.pem>`.
+     version (in the file name too) and the hash in the recipe `hash-hammer-bundle`, and run
+     `scripts/use-release-keys.sh <folder with update.key.pem>`;
+   - for your own workbench only: `scripts/use-release-keys.sh --back`, then
+     `scripts/use-test-bundle.sh <that checkout> <bundle in its dist/>`.
 3. In `conf/distro/hash-hammer-os.conf` set `DISTRO_VERSION`, and `HH_CLOCK_START` to the
    day. Commit.
 4. `./build.sh hash-hammer-update`
@@ -35,6 +39,9 @@ Versions: `0.4.0-rc.1`, `0.4.0-rc.2`, `0.4.0`. A version with `-rc` is published
    | `hash-hammer-…-source.tar.xz` | the source of the Hash Hammer programs; a version for owners must have it |
    | `SHA256SUMS` | the checksums |
 6. Test it: write the card image, and install the `.raucb` on a miner with the release
-   before.
-7. Tag the commit `v<version>`, push, and publish the files on GitHub. The first lines of
+   before. Mine with it, and compare the settings before and after.
+7. Tag the commit `v<version>` and push. Make a **draft** release on GitHub, upload the files
+   one at a time (all together ran into a time limit), and publish it when all are there: a
+   miner that looks in between must not find half a release. The first lines of
    the notes are points (`- …`): the web page shows the first three.
+8. Download the published files without a login and check them with `sha256sum -c SHA256SUMS`.

@@ -120,11 +120,8 @@ An update file is signed with ECDSA P-384 (RAUC, CMS). The miner trusts one auth
   to the owner and are never in git. `scripts/use-release-keys.sh <folder>` makes the next
   images trust this authority and signs their update file.
 
-Changing the authority needs one update signed by the old one. That was done once: the
-update file of 0.4.0 is signed with the development key, so that miners with
-0.4.0-rc.1 to rc.6 take it. From 0.4.0 on a miner trusts the release authority only, and
-later versions are signed with its key. A miner that goes back to a test version installs
-the file of 0.4.0 again before a later one.
+Miners with 0.4.0 or later trust the release authority only. Changing the authority needs one
+update that is signed by the old one and brings the new one.
 
 The boot loader partitions are never updated in the field: a failed write there
 would need a USB cable and a PC. So a system brings its own kernel line and device

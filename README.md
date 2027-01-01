@@ -47,9 +47,6 @@ statistics stay. The new system is written next to the old one, and the miner go
 the old one by itself if the new one does not work
 ([how that works](docs/os-update.md)).
 
-Miners that run Radxa Debian (version 0.3.x) need a new card: save a backup there, and
-restore it on the new one.
-
 ## What is tested
 
 0.4.0 mines on a real miner with two 8-chip boards. Updates, going back, damaged
